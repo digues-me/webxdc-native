@@ -2,32 +2,32 @@
 
 <p align="center">
   <strong>WebXDC / Delta Chat transport binding for <a href="https://github.com/digues-me/chat-primitives">chat-primitives</a></strong><br>
-  <code>native.json</code> manifests, 8 KB status-update envelopes, <code>webxdc_realtime</code> framing, canonical <code>.xdc</code> HTML fallbacks, animated avatar tooling, and Delta Chat messaging cards (polls, sticker packs, HTML)
+  <code>native.json</code> manifests, 8 KB status-update envelopes, <code>webxdc_realtime</code> framing, canonical <code>.xdc</code> HTML fallbacks, animated avatar tooling and Delta Chat messaging cards (polls, sticker packs, HTML)
 </p>
 
 <p align="center">
-  <sub>Binding Spec v1 &nbsp;·&nbsp; TypeScript SDK &nbsp;·&nbsp; Canonical <code>.xdc</code> Packs &nbsp;·&nbsp; MIT</sub>
+  <sub>Binding Spec v1 &nbsp;·&nbsp; TypeScript &nbsp;·&nbsp; Canonical <code>.xdc</code> Packs &nbsp;·&nbsp; MIT</sub>
 </p>
 
 <p align="center">
   <a href="#what-lives-here">What lives here</a> &nbsp;·&nbsp;
   <a href="#types">Types</a> &nbsp;·&nbsp;
-  <a href="#typescript-sdk">SDK</a> &nbsp;·&nbsp;
+  <a href="#sdk">SDK</a> &nbsp;·&nbsp;
   <a href="#repo-layout">Repo layout</a> &nbsp;·&nbsp;
   <a href="#credits">Credits</a>
 </p>
 
-- **Looking for the transport-agnostic primitive specs, schemas, and pure reducers?** See [chat-primitives](https://github.com/digues-me/chat-primitives)
-- **Want to connect an existing AI agent (Claude Code, Codex, Hermes, OpenClaw) to Delta Chat?** Use [webxdc-native-bridge](https://github.com/digues-me/webxdc-native-bridge)
-- **Want a complete self-hosted personal AI agent over Delta Chat?** Use [minai](https://github.com/digues-me/minai)
+- Looking for the transport-agnostic specs, schemas and reducers? See [chat-primitives](https://github.com/digues-me/chat-primitives)
+- Want to connect an existing AI agent (Claude Code, Codex, Hermes, OpenClaw) to Delta Chat? Use [webxdc-native-bridge](https://github.com/digues-me/webxdc-native-bridge)
+- Want a self-hosted personal AI agent over Delta Chat? Use [minai](https://github.com/digues-me/minai)
 
 ## What lives here
 
-`webxdc-native` is the **WebXDC / Delta Chat transport layer**:
+`webxdc-native` is the WebXDC / Delta Chat transport layer:
 
-1. **Transport binding for `chat-primitives`** ([`spec/core.md`](spec/core.md)): `.xdc` packaging, `native.json` manifest validation, 8,192-byte status-update fitting, 21-byte `webxdc_realtime` (Iroh) framing, non-rotating anchor rules, Delta Chat trust boundaries, and zero-dependency `index.html` fallbacks for Parla and Delta Chat.
-2. **Delta Chat / WebXDC-native messaging cards**: `poll`, `sticker-pack`, `sticker-catalog`, and `html` (messaging-app interop formats built specifically for WebXDC clients like [Digues](https://github.com/digues-me/digues-ios)).
-3. **Tooling & canonical `.xdc` packs**: pinned `.xdc` packs in `packs/` (including the frozen `presence-v1.presence.xdc` Iroh anchor) and the model-agnostic animated avatar pack builder in [`tools/bot-avatar/`](tools/bot-avatar/README.md).
+- Transport binding for `chat-primitives` ([`spec/core.md`](spec/core.md)): `.xdc` packaging, `native.json` validation, 8,192-byte status-update fitting, 21-byte `webxdc_realtime` (Iroh) framing, non-rotating anchor rules, Delta Chat trust boundaries and `index.html` fallbacks for Parla and Delta Chat
+- Delta Chat / WebXDC messaging cards: `poll`, `sticker-pack`, `sticker-catalog` and `html` for WebXDC clients like [Digues](https://github.com/digues-me/digues-ios)
+- Canonical `.xdc` packs in `packs/` (including the frozen `presence-v1.presence.xdc` Iroh anchor) and the animated avatar pack builder in [`tools/bot-avatar/`](tools/bot-avatar/README.md)
 
 ## Types
 
@@ -50,7 +50,7 @@
 | `sticker-catalog` | Shipped | Legacy `*.catalog.xdc` (`native.json` planned) | [`spec/types/sticker-catalog/v1.md`](spec/types/sticker-catalog/v1.md) |
 | `html` | Proposal | Sandboxed `card.html` snapshot | [`spec/types/html/v1.md`](spec/types/html/v1.md) |
 
-## TypeScript SDK
+## SDK
 
 ```json
 {
@@ -61,18 +61,18 @@
 }
 ```
 
-- `webxdc-native` — 8 KB WebXDC envelope builders & fitters, 21-byte realtime frame codec, `bot-avatar` ZIP validator, and canonical `.xdc` pack loaders (`getAskXdcBuffer`, `getPresenceXdcBuffer`, `getBotConfigXdcBuffer`, `getAssistantTaskXdcBuffer`).
-- Implementer guide for custom Delta Chat bots: [`docs/bot-guide.md`](docs/bot-guide.md) and [`examples/`](examples/).
+- `webxdc-native`: 8 KB WebXDC envelope builders and fitters, 21-byte realtime frame codec, `bot-avatar` ZIP validator and canonical `.xdc` pack loaders (`getAskXdcBuffer`, `getPresenceXdcBuffer`, `getBotConfigXdcBuffer`, `getAssistantTaskXdcBuffer`)
+- Implementer guide for custom Delta Chat bots: [`docs/bot-guide.md`](docs/bot-guide.md) and [`examples/`](examples/)
 
 ## Repo layout
 
-- `spec/core.md` & `spec/types/`: WebXDC binding spec + Delta Chat messaging types (`poll`, `sticker-pack`, `sticker-catalog`, `html`)
-- `schemas/` & `fixtures/`: WebXDC manifest, realtime frame, and archive conformance vectors
-- `src/`: TypeScript WebXDC binding SDK (depends on `chat-primitives`)
-- `packs/`: canonical `.xdc` packs (with mandatory SHA-256 lock on `presence-v1.presence.xdc`)
-- `reference/` & `scripts/`: zero-dependency HTML/JS fallbacks and pack scripts
+- `spec/core.md` and `spec/types/`: WebXDC binding spec and Delta Chat messaging types (`poll`, `sticker-pack`, `sticker-catalog`, `html`)
+- `schemas/` and `fixtures/`: WebXDC manifest, realtime frame and archive conformance vectors
+- `src/`: TypeScript WebXDC binding (depends on `chat-primitives`)
+- `packs/`: canonical `.xdc` packs (with SHA-256 lock on `presence-v1.presence.xdc`)
+- `reference/` and `scripts/`: zero-dependency HTML/JS fallbacks and pack scripts
 - `tools/bot-avatar/`: animated avatar pack builder
-- `tests/`: binding conformance & pack SHA-256 test runner (`npm test`)
+- `tests/`: binding conformance and pack SHA-256 test runner (`npm test`)
 
 ## Credits
 

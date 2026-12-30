@@ -95,7 +95,7 @@ Drop unknown types, wrong-direction types, malformed headers, and duplicate or o
 
 ### Anchor rules (`presence`)
 
-- **Realtime anchors do not rotate:** NEVER re-send `.presence.xdc` for additive changes or rebuild its bytes silently — a new message creates a new Iroh gossip topic and disconnects peers until they receive and join it. Evolve `presence` inside JSON frames (optional fields + `fallback`) while keeping the anchor's `native.json` fixed at `{schema: 1, type: "presence", version: 1}` and its canonical pack bytes frozen
+- **Realtime anchors do not rotate:** NEVER re-send `.presence.xdc` for additive changes or rebuild its bytes silently, because a new message creates a new Iroh gossip topic and disconnects peers until they receive and join it. Evolve `presence` inside JSON frames (optional fields + `fallback`) while keeping the anchor's `native.json` fixed at `{schema: 1, type: "presence", version: 1}` and its canonical pack bytes frozen
 - **Breaking realtime upgrades (`v1` -> `v2`):** send a separate `version: 2` anchor and dual-bind both topics, sending v1 frames on the old topic and v2 frames on the new one until the peer shows v2 support. Clients that understand v2 bind to v2 and ignore v1 frames from the same peer
 - Never combine `bot-avatar` and `presence` into one attachment
 
