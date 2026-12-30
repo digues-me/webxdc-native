@@ -8,6 +8,7 @@ import { validateBotAvatarArchive } from "../reference/bot-avatar/v1/parse.js";
 import {
   buildAssistantTaskSnapshot,
   buildOpenSecretSnapshot,
+  buildWaitingTerminalSnapshot,
   parseFormSnapshot,
   utf8ByteLength,
 } from "agent-chat-controls";
@@ -19,8 +20,14 @@ import {
   buildOpenQuestionSnapshot,
   buildSecretEnvelope,
   buildStatusUpdateEnvelope,
+  buildTerminalActionEnvelope,
+  buildTerminalEnvelope,
   checkWorstCaseFormEnvelopeBytes,
+  decodeTerminalInputFrame,
+  decodeTerminalOutputFrame,
   encodeControlFrame,
+  encodeTerminalInputFrame,
+  encodeTerminalOutputFrame,
   fitBotConfigSnapshot,
   generateSecretHandoffKeyPair,
   getAskXdcBuffer,
@@ -29,6 +36,8 @@ import {
   getFormXdcBuffer,
   getPresenceXdcBuffer,
   getSecretXdcBuffer,
+  getTerminalXdcBuffer,
+  REALTIME_MAX_BODY_BYTES,
   reducePresenceFrames,
   sealSecretValues,
   unsealSecretValues,
@@ -69,6 +78,7 @@ for (const expected of [
   { dir: "reference/assistant-task/v1", type: "assistant-task", version: 1 },
   { dir: "reference/secret/v1", type: "secret", version: 1 },
   { dir: "reference/form/v1", type: "form", version: 1 },
+  { dir: "reference/terminal/v1", type: "terminal", version: 1 },
 ]) {
   const raw = fs.readFileSync(path.join(root, expected.dir, "native.json"));
   assert.ok(raw.byteLength <= 1024, `${expected.dir}/native.json exceeds 1024 bytes`);
@@ -105,7 +115,11 @@ assert.equal(
   sha256Hex(getFormXdcBuffer()),
   "75fc4e2a15f8fd4c02c3f85c3ed947bc62e81b2ac4fbb546a5ef7d68a67ae3db",
 );
-console.log("PASS  all 6 canonical .xdc pack SHA-256 locks");
+assert.equal(
+  sha256Hex(getTerminalXdcBuffer()),
+  "091766bd00711f196bdb4691140454432394ff760f9ac3aaa87a96f3707fbde0",
+);
+console.log("PASS  all 7 canonical .xdc pack SHA-256 locks");
 
 // 4. Auto-discover and run all WebXDC binding fixtures.
 let passed = 0;
@@ -260,6 +274,49 @@ for (const file of fs.readdirSync(avatarArchiveDir).filter((f) => f.endsWith(".j
   assert.ok(utf8ByteLength(actEnv) <= 8192);
   assert.equal(actEnv.payload.action, "submit");
   console.log("PASS  form v1 worst-case 8,192-byte envelope cap");
+}
+
+// 9. Verify terminal v1 0x02/0x03 binary framing and 8,192-byte envelope cap.
+{
+  const sid = "0123456789abcdef0123456789abcdef";
+  const outBytes = new TextEncoder().encode("hello\r\n");
+  const encodedOut = encodeTerminalOutputFrame(sid, 1, outBytes);
+  const decodedOut = decodeTerminalOutputFrame(encodedOut);
+  assert.ok(decodedOut);
+  assert.equal(decodedOut.type, 0x02);
+  assert.equal(decodedOut.sidHex, sid);
+  assert.equal(decodedOut.n, 1);
+  assert.deepEqual(Array.from(decodedOut.body), Array.from(outBytes));
+  assert.equal(decodeTerminalInputFrame(encodedOut), null);
+
+  const inBytes = new TextEncoder().encode("ls -la\r");
+  const encodedIn = encodeTerminalInputFrame(sid, 2, inBytes);
+  const decodedIn = decodeTerminalInputFrame(encodedIn);
+  assert.ok(decodedIn);
+  assert.equal(decodedIn.type, 0x03);
+  assert.equal(decodedIn.n, 2);
+  assert.deepEqual(Array.from(decodedIn.body), Array.from(inBytes));
+  assert.equal(decodeTerminalOutputFrame(encodedIn), null);
+
+  const waiting = buildWaitingTerminalSnapshot({
+    title: "devbox · myapp",
+    cwd: "~/projects/myapp",
+    shell: "zsh",
+    cols: 120,
+    rows: 34,
+    allowControl: true,
+    expiresAt: 1798395600,
+  });
+  assert.equal(waiting.ok, true);
+  if (waiting.ok) {
+    const env = buildTerminalEnvelope(waiting.snapshot, { isOpening: true });
+    assert.ok(utf8ByteLength(env) <= 8192);
+    assert.ok(env.notify?.["*"]);
+  }
+  const actEnv = buildTerminalActionEnvelope({ action: "connect", sid, mode: "view", cols: 120, rows: 34 });
+  assert.ok(utf8ByteLength(actEnv) <= 8192);
+  assert.equal(actEnv.payload.action, "connect");
+  console.log("PASS  terminal v1 0x02/0x03 binary framing & 8,192-byte envelope cap");
 }
 
 console.log(`\nAll ${passed} WebXDC binding fixtures passed.`);
