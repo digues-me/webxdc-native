@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { gunzipSync, inflateRawSync } from "node:zlib";
-import { ALLOWED_AVATAR_STATES, type BotAvatarStateName } from "chat-primitives";
+import { ALLOWED_AVATAR_STATES, type BotAvatarStateName } from "agent-chat-controls";
 
 export const MAX_AVATAR_JSON_BYTES = 8_192;
 export const MAX_AVATAR_STATES = 8;

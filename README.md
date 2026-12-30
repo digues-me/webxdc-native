@@ -18,9 +18,9 @@ Writing your own bot? Start with [`docs/bot-guide.md`](docs/bot-guide.md) and [`
 
 ## What lives here
 
-On Delta Chat, each card is a webxdc (`.xdc`) mini-app message whose state updates in place. This repo defines how [chat-primitives](https://github.com/digues-me/chat-primitives) cards travel over Delta Chat ([`spec/core.md`](spec/core.md)):
+On Delta Chat, each card is a webxdc (`.xdc`) mini-app message whose state updates in place. This repo defines how [agent-chat-controls](https://github.com/digues-me/agent-chat-controls) cards travel over Delta Chat ([`spec/core.md`](spec/core.md)):
 
-- Packaging `chat-primitives` cards as `.xdc` files, with a `native.json` manifest so clients know which card they hold
+- Packaging `agent-chat-controls` cards as `.xdc` files, with a `native.json` manifest so clients know which card they hold
 - Fitting card updates into Delta Chat's 8 KB status-update limit
 - A compact frame format for live status over webxdc realtime (peer-to-peer, not stored in chat history; the presence anchor is sent once per chat and only replaced on an explicit sync)
 - An `index.html` fallback in every pack, so [Parla](https://github.com/trufae/parla) (a GTK Delta Chat client) and other Delta Chat clients without native support still show a working card
@@ -30,27 +30,27 @@ On Delta Chat, each card is a webxdc (`.xdc`) mini-app message whose state updat
 ## How the repos fit
 
 ```text
-chat-primitives       what an interactive card contains and how its state changes, for any chat app
-webxdc-native         how those cards travel over Delta Chat, as webxdc (.xdc) messages
+agent-chat-controls   how an agent asks, reports and hands control to a human, for any chat app
+webxdc-native         how those controls travel over Delta Chat, as webxdc (.xdc) messages
 webxdc-native-bridge  a CLI and MCP server so an agent you already use can send them
 minai                 a complete personal agent built on them
 ```
 
-- Transport-agnostic specs, schemas and reducers: [chat-primitives](https://github.com/digues-me/chat-primitives)
+- Transport-agnostic specs, schemas and reducers: [agent-chat-controls](https://github.com/digues-me/agent-chat-controls)
 - Connect an existing agent (Claude Code, Codex, Hermes, OpenClaw): [webxdc-native-bridge](https://github.com/digues-me/webxdc-native-bridge)
 - Self-hosted personal agent: [minai](https://github.com/digues-me/minai)
 
 ## Cards
 
-### Cards from chat-primitives
+### Cards from agent-chat-controls
 
 | Card | Canonical pack | How clients recognise it | In other clients | Primitive spec |
 | --- | --- | --- | --- | --- |
-| `ask` | `packs/ask-v1.ask.xdc` | `native.json` | Interactive `index.html` | [chat-primitives `ask` v1](https://github.com/digues-me/chat-primitives/blob/main/spec/ask/v1.md) |
-| `assistant-task` | `packs/assistant-task-v1.task.xdc` | `native.json` | Interactive `index.html` | [chat-primitives `assistant-task` v1](https://github.com/digues-me/chat-primitives/blob/main/spec/assistant-task/v1.md) |
-| `bot-config` | `packs/bot-config-v1.config.xdc` | `native.json` | Interactive `index.html` | [chat-primitives `bot-config` v1](https://github.com/digues-me/chat-primitives/blob/main/spec/bot-config/v1.md) |
-| `presence` | `packs/presence-v1.presence.xdc` | `native.json` (`webxdc_realtime`) | Limited `index.html` | [chat-primitives `presence` v1](https://github.com/digues-me/chat-primitives/blob/main/spec/presence/v1.md) |
-| `bot-avatar` | Built with `tools/bot-avatar/` | `native.json` | Static image, also set as the bot's profile photo | [chat-primitives `bot-avatar` v1](https://github.com/digues-me/chat-primitives/blob/main/spec/bot-avatar/v1.md) |
+| `ask` | `packs/ask-v1.ask.xdc` | `native.json` | Interactive `index.html` | [agent-chat-controls `ask` v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/ask/v1.md) |
+| `assistant-task` | `packs/assistant-task-v1.task.xdc` | `native.json` | Interactive `index.html` | [agent-chat-controls `assistant-task` v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/assistant-task/v1.md) |
+| `bot-config` | `packs/bot-config-v1.config.xdc` | `native.json` | Interactive `index.html` | [agent-chat-controls `bot-config` v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/bot-config/v1.md) |
+| `presence` | `packs/presence-v1.presence.xdc` | `native.json` (`webxdc_realtime`) | Limited `index.html` | [agent-chat-controls `presence` v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/presence/v1.md) |
+| `bot-avatar` | Built with `tools/bot-avatar/` | `native.json` | Static image, also set as the bot's profile photo | [agent-chat-controls `bot-avatar` v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/bot-avatar/v1.md) |
 
 ### Delta Chat / webxdc messaging cards
 
@@ -66,8 +66,8 @@ minai                 a complete personal agent built on them
 ```json
 {
   "dependencies": {
-    "chat-primitives": "github:digues-me/chat-primitives#v0.3.0",
-    "webxdc-native": "github:digues-me/webxdc-native#v0.3.0"
+    "agent-chat-controls": "github:digues-me/agent-chat-controls#v0.4.0",
+    "webxdc-native": "github:digues-me/webxdc-native#v0.4.0"
   }
 }
 ```
@@ -78,7 +78,7 @@ minai                 a complete personal agent built on them
 
 - `spec/core.md` and `spec/types/`: Delta Chat / webxdc binding spec and messaging cards (`poll`, `sticker-pack`, `sticker-catalog`, `html`)
 - `schemas/` and `fixtures/`: manifest, realtime frame and archive test fixtures
-- `src/`: TypeScript webxdc binding (depends on `chat-primitives`)
+- `src/`: TypeScript webxdc binding (depends on `agent-chat-controls`)
 - `packs/`: canonical `.xdc` packs (with SHA-256 lock on `presence-v1.presence.xdc`)
 - `reference/` and `scripts/`: zero-dependency HTML/JS fallbacks and pack scripts
 - `tools/bot-avatar/`: animated avatar pack builder
@@ -88,7 +88,7 @@ minai                 a complete personal agent built on them
 
 Made by Marc Güell Segarra in Valls with ❤️ and the help of AI ([ondori.dev](https://ondori.dev/))
 
-Built on [chat-primitives](https://github.com/digues-me/chat-primitives), [webxdc](https://webxdc.org) and [chatmail core](https://github.com/chatmail/core) by the chatmail and [Delta Chat](https://delta.chat) contributors
+Built on [agent-chat-controls](https://github.com/digues-me/agent-chat-controls), [webxdc](https://webxdc.org) and [chatmail core](https://github.com/chatmail/core) by the chatmail and [Delta Chat](https://delta.chat) contributors
 
 webxdc-native is independent and not affiliated with Delta Chat
 

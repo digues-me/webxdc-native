@@ -1,6 +1,6 @@
 # implementer guide (`webxdc-native` binding: `ask`, `presence`, `bot-avatar` v1)
 
-send inline `ask` v1 cards, ephemeral `presence` v1 activity, and animated `bot-avatar` v1 packs directly from a custom Delta Chat or Chatmail bot or channel plugin over JSON-RPC using the [chat-primitives](https://github.com/digues-me/chat-primitives) `webxdc-native` transport binding (Node.js/TypeScript bots can import `chat-primitives/primitives` and `chat-primitives/webxdc` directly). if you just want to connect an existing agent (Claude Code, Codex, Hermes, OpenClaw) to your device, use [webxdc-native-bridge](https://github.com/digues-me/webxdc-native-bridge) instead
+send inline `ask` v1 cards, ephemeral `presence` v1 activity, and animated `bot-avatar` v1 packs directly from a custom Delta Chat or Chatmail bot or channel plugin over JSON-RPC using the [agent-chat-controls](https://github.com/digues-me/agent-chat-controls) `webxdc-native` transport binding (Node.js/TypeScript bots can import `agent-chat-controls/primitives` and `agent-chat-controls/webxdc` directly). if you just want to connect an existing agent (Claude Code, Codex, Hermes, OpenClaw) to your device, use [webxdc-native-bridge](https://github.com/digues-me/webxdc-native-bridge) instead
 
 clients that support `webxdc-native` (like [Digues](https://github.com/digues-me/digues-ios)) draw the card in the message bubble. every other Delta Chat client (including [Parla](https://github.com/trufae/parla) and Delta Chat) falls back to the bundled `index.html`
 

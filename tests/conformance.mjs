@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateSchema } from "./json-schema.mjs";
 import { validateBotAvatarArchive } from "../reference/bot-avatar/v1/parse.js";
-import { buildAssistantTaskSnapshot, utf8ByteLength } from "chat-primitives";
+import { buildAssistantTaskSnapshot, utf8ByteLength } from "agent-chat-controls";
 import {
   buildAssistantTaskEnvelope,
   buildBotConfigEnvelope,
@@ -21,7 +21,7 @@ import {
 } from "../dist-ts/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const primitivesRoot = path.dirname(fileURLToPath(import.meta.resolve("chat-primitives/package.json")));
+const primitivesRoot = path.dirname(fileURLToPath(import.meta.resolve("agent-chat-controls/package.json")));
 
 function sha256Hex(buf) {
   return crypto.createHash("sha256").update(buf).digest("hex");
@@ -32,7 +32,7 @@ function assertMatchesSchema(schema, value, label) {
   assert.deepEqual(errors, [], `Schema validation failed for ${label}:\n  ${errors.join("\n  ")}`);
 }
 
-// 1. Load & parse all WebXDC binding schemas + primitive schemas from chat-primitives.
+// 1. Load & parse all WebXDC binding schemas + primitive schemas from agent-chat-controls.
 const schemas = new Map();
 for (const file of fs.readdirSync(path.join(root, "schemas"))) {
   if (!file.endsWith(".json")) continue;

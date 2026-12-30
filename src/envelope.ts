@@ -17,7 +17,7 @@ import {
   type BatchQuestionCardInput,
   type BotConfigSnapshot,
   type QuestionCardInput,
-} from "chat-primitives";
+} from "agent-chat-controls";
 
 export const MAX_UPDATE_BYTES = 8_192;
 
