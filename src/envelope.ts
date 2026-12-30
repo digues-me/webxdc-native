@@ -16,7 +16,15 @@ import {
   type AssistantTaskSnapshot,
   type BatchQuestionCardInput,
   type BotConfigSnapshot,
+  type FormAction,
+  type FormSnapshot,
+  type FormValues,
   type QuestionCardInput,
+  type ScreenAction,
+  type ScreenSnapshot,
+  type SecretSnapshot,
+  type TerminalAction,
+  type TerminalSnapshot,
 } from "agent-chat-controls";
 
 export const MAX_UPDATE_BYTES = 8_192;
@@ -37,6 +45,34 @@ export interface BotConfigEnvelope {
 
 export interface AssistantTaskEnvelope {
   payload: AssistantTaskSnapshot;
+  summary: string;
+  document?: string;
+  notify?: Record<string, string>;
+}
+
+export interface SecretEnvelope {
+  payload: SecretSnapshot;
+  summary: string;
+  document?: string;
+  notify?: Record<string, string>;
+}
+
+export interface ScreenEnvelope {
+  payload: ScreenSnapshot;
+  summary: string;
+  document?: string;
+  notify?: Record<string, string>;
+}
+
+export interface FormEnvelope {
+  payload: FormSnapshot;
+  summary: string;
+  document?: string;
+  notify?: Record<string, string>;
+}
+
+export interface TerminalEnvelope {
+  payload: TerminalSnapshot;
   summary: string;
   document?: string;
   notify?: Record<string, string>;
@@ -458,4 +494,247 @@ export function buildAssistantTaskEnvelope(
     ...(includeDocument ? { document: snapshot.title } : {}),
     ...(shouldNotify ? { notify: { "*": summary } } : {}),
   });
+}
+
+export function buildSecretEnvelope(
+  snapshot: SecretSnapshot,
+  opts: { isOpening: boolean },
+): SecretEnvelope {
+  const label = snapshot.title ?? snapshot.prompt.split("\n")[0] ?? "Secret";
+  let summary: string;
+  if (snapshot.state === "open") {
+    summary = `Secret requested: ${label}`;
+  } else if (snapshot.state === "received") {
+    summary = `Secret saved: ${label}`;
+  } else if (snapshot.state === "cancelled") {
+    summary = `Secret declined: ${label}`;
+  } else {
+    summary = `Secret expired: ${label}`;
+  }
+
+  const envelope: SecretEnvelope = {
+    payload: snapshot,
+    summary: sliceCodePoints(summary, 140),
+  };
+  if (snapshot.title !== undefined) {
+    envelope.document = sliceCodePoints(snapshot.title, 80);
+  }
+  if (opts.isOpening) {
+    envelope.notify = { "*": envelope.summary };
+  }
+  return envelope;
+}
+
+export function buildScreenEnvelope(
+  snapshot: ScreenSnapshot,
+  opts: { isOpening?: boolean; notify?: boolean } = {},
+): ScreenEnvelope {
+  const label = snapshot.title ?? snapshot.target.label ?? snapshot.reason;
+  let summary: string;
+  if (snapshot.state === "waiting") {
+    summary =
+      snapshot.mode === "control"
+        ? `Paused for you: ${label}`
+        : snapshot.intent === "intervention"
+          ? `Control requested: ${label}`
+          : `Live screen: ${label}`;
+  } else if (snapshot.state === "active") {
+    summary = snapshot.mode === "control" ? `In control: ${label}` : `Watching live: ${label}`;
+  } else if (snapshot.state === "released") {
+    summary = `Session ended: ${label}`;
+  } else if (snapshot.state === "cancelled") {
+    summary = `Session cancelled: ${label}`;
+  } else {
+    summary = `Session expired: ${label}`;
+  }
+
+  const envelope: ScreenEnvelope = {
+    payload: snapshot,
+    summary: sliceCodePoints(summary, 140),
+  };
+  if (snapshot.title !== undefined) {
+    envelope.document = sliceCodePoints(snapshot.title, 80);
+  }
+  const shouldNotify = opts.notify ?? Boolean(opts.isOpening && snapshot.intent === "intervention");
+  if (shouldNotify) {
+    envelope.notify = { "*": envelope.summary };
+  }
+  return envelope;
+}
+
+export function buildScreenActionEnvelope(action: ScreenAction): StatusUpdateEnvelope {
+  let summary: string;
+  switch (action.action) {
+    case "connect":
+      summary = action.mode === "control" ? "Requested control" : "Connected";
+      break;
+    case "requestControl":
+      summary = "Requested control";
+      break;
+    case "returnControl":
+      summary = "Control returned";
+      break;
+    case "disconnect":
+      summary = "Disconnected";
+      break;
+    case "release":
+      summary = "Session ended";
+      break;
+    case "dismiss":
+      summary = "Dismissed";
+      break;
+  }
+  return {
+    payload: { v: 1, ...action },
+    summary,
+  };
+}
+
+export function buildFormEnvelope(
+  snapshot: FormSnapshot,
+  opts: { isOpening?: boolean; notify?: boolean } = {},
+): FormEnvelope {
+  const label = snapshot.title ?? snapshot.prompt?.split("\n")[0] ?? "Form";
+  let summary: string;
+  if (snapshot.state === "open") {
+    summary = snapshot.error ? `${label}: ${snapshot.error}` : label;
+  } else if (snapshot.state === "submitted") {
+    summary = `Submitted: ${label}`;
+  } else if (snapshot.state === "cancelled") {
+    summary = `Cancelled: ${label}`;
+  } else {
+    summary = `Expired: ${label}`;
+  }
+
+  const envelope: FormEnvelope = {
+    payload: snapshot,
+    summary: sliceCodePoints(summary, 140),
+  };
+  if (snapshot.title !== undefined) {
+    envelope.document = sliceCodePoints(snapshot.title, 80);
+  }
+  const shouldNotify = opts.notify ?? Boolean(opts.isOpening);
+  if (shouldNotify) {
+    envelope.notify = { "*": envelope.summary };
+  }
+  return envelope;
+}
+
+export function buildFormActionEnvelope(action: FormAction): StatusUpdateEnvelope {
+  return {
+    payload: { v: 1, ...action },
+    summary: action.action === "submit" ? "Sent" : "Dismissed",
+  };
+}
+
+export function checkWorstCaseFormEnvelopeBytes(
+  openSnapshot: FormSnapshot,
+): { ok: true } | { ok: false; bytes: number } {
+  const openBytes = utf8ByteLength(buildFormEnvelope(openSnapshot, { isOpening: true }));
+  if (openBytes > MAX_UPDATE_BYTES) {
+    return { ok: false, bytes: openBytes };
+  }
+
+  const worstValues: FormValues = {};
+  for (const field of openSnapshot.fields) {
+    switch (field.kind) {
+      case "text":
+        worstValues[field.id] = "😀".repeat(field.maxLength);
+        break;
+      case "number":
+        worstValues[field.id] = field.max ?? field.min ?? -9007199254740991;
+        break;
+      case "toggle":
+        worstValues[field.id] = true;
+        break;
+      case "choice":
+        worstValues[field.id] =
+          field.selection === "multiple"
+            ? field.options.map((o) => o.id)
+            : [longestOptionId(field.options)];
+        break;
+      case "date":
+        worstValues[field.id] = field.withTime ? "2028-02-29T23:59" : "2028-02-29";
+        break;
+    }
+  }
+
+  const worstSubmitted: FormSnapshot = {
+    ...openSnapshot,
+    seq: openSnapshot.seq + 1,
+    state: "submitted",
+    values: worstValues,
+  };
+  delete worstSubmitted.error;
+  worstSubmitted.fields = openSnapshot.fields.map((f) => {
+    const copy = { ...f };
+    delete copy.error;
+    return copy;
+  });
+
+  const echoBytes = utf8ByteLength(buildFormEnvelope(worstSubmitted, { isOpening: false }));
+  if (echoBytes > MAX_UPDATE_BYTES) {
+    return { ok: false, bytes: echoBytes };
+  }
+  return { ok: true };
+}
+
+export function buildTerminalEnvelope(
+  snapshot: TerminalSnapshot,
+  opts: { isOpening?: boolean; notify?: boolean } = {},
+): TerminalEnvelope {
+  const label = snapshot.title ?? snapshot.shell ?? "Terminal";
+  let summary: string;
+  if (snapshot.state === "waiting") {
+    summary = `Terminal ready: ${label}`;
+  } else if (snapshot.state === "active") {
+    summary = snapshot.mode === "control" ? `Terminal control: ${label}` : `Terminal live: ${label}`;
+  } else if (snapshot.state === "closed") {
+    summary =
+      snapshot.exitCode !== undefined
+        ? `Terminal exited (${snapshot.exitCode}): ${label}`
+        : `Terminal closed: ${label}`;
+  } else if (snapshot.state === "cancelled") {
+    summary = `Terminal cancelled: ${label}`;
+  } else {
+    summary = `Terminal expired: ${label}`;
+  }
+
+  const envelope: TerminalEnvelope = {
+    payload: snapshot,
+    summary: sliceCodePoints(summary, 140),
+  };
+  if (snapshot.title !== undefined) {
+    envelope.document = sliceCodePoints(snapshot.title, 80);
+  }
+  const shouldNotify = opts.notify ?? Boolean(opts.isOpening);
+  if (shouldNotify) {
+    envelope.notify = { "*": envelope.summary };
+  }
+  return envelope;
+}
+
+export function buildTerminalActionEnvelope(action: TerminalAction): StatusUpdateEnvelope {
+  let summary: string;
+  switch (action.action) {
+    case "connect":
+      summary = action.mode === "control" ? "Requested terminal control" : "Connected";
+      break;
+    case "requestControl":
+      summary = "Requested terminal control";
+      break;
+    case "returnControl":
+      summary = "Control returned";
+      break;
+    case "disconnect":
+      summary = "Disconnected";
+      break;
+    case "dismiss":
+      summary = "Dismissed";
+      break;
+  }
+  return {
+    payload: { v: 1, ...action },
+    summary,
+  };
 }

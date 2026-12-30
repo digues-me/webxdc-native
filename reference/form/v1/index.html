@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Form</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 16px;
+      line-height: 1.45;
+      background: Canvas;
+      color: CanvasText;
+    }
+    .card {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px;
+      border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+      border-radius: 12px;
+      display: grid;
+      gap: 12px;
+    }
+    h1 { font-size: 16px; margin: 0; }
+    p { font-size: 14px; margin: 0; opacity: 0.85; white-space: pre-wrap; }
+    .err { color: #dc2626; font-size: 13px; }
+    label.field { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+    .hint { font-size: 12px; opacity: 0.7; font-weight: 400; }
+    input, textarea, select {
+      font: inherit;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, CanvasText 22%, transparent);
+      background: Field;
+      color: FieldText;
+      width: 100%;
+    }
+    input[type="checkbox"] { width: auto; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+    button {
+      font: inherit;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, CanvasText 22%, transparent);
+      background: ButtonFace;
+      color: ButtonText;
+      cursor: pointer;
+    }
+    button.primary { background: Highlight; color: HighlightText; border-color: Highlight; }
+    button:disabled { opacity: 0.5; cursor: default; }
+  </style>
+</head>
+<body>
+  <div class="card" id="app"><p>Loading form...</p></div>
+  <script>
+    (function () {
+      var app = document.getElementById("app");
+      var snap = null;
+      var pending = false;
+
+      function esc(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c];
+        });
+      }
+
+      function render() {
+        if (!snap) {
+          app.innerHTML = "<p>Waiting for form...</p>";
+          return;
+        }
+        var html = "";
+        if (snap.title) html += "<h1>" + esc(snap.title) + "</h1>";
+        if (snap.prompt) html += "<p>" + esc(snap.prompt) + "</p>";
+        if (snap.error) html += '<div class="err">' + esc(snap.error) + "</div>";
+
+        if (snap.state !== "open") {
+          html += "<p><strong>Status:</strong> " + esc(snap.state) + "</p>";
+          if (snap.state === "submitted" && snap.values) {
+            for (var i = 0; i < snap.fields.length; i++) {
+              var f = snap.fields[i];
+              var v = snap.values[f.id];
+              if (v !== undefined) {
+                html += "<p><strong>" + esc(f.label) + ":</strong> " + esc(Array.isArray(v) ? v.join(", ") : String(v)) + "</p>";
+              }
+            }
+          }
+          app.innerHTML = html;
+          return;
+        }
+
+        html += '<form id="f">';
+        for (var j = 0; j < snap.fields.length; j++) {
+          var field = snap.fields[j];
+          var req = field.required ? " *" : "";
+          html += '<label class="field"><span>' + esc(field.label) + req + "</span>";
+          if (field.kind === "text") {
+            var defT = field.default !== undefined ? esc(field.default) : "";
+            if (field.multiline) {
+              html += '<textarea name="' + esc(field.id) + '" maxlength="' + (field.maxLength || 200) + '" rows="3" autocomplete="off">' + defT + "</textarea>";
+            } else {
+              var typ = field.inputHint === "email" ? "email" : field.inputHint === "url" ? "url" : field.inputHint === "phone" ? "tel" : "text";
+              html += '<input type="' + typ + '" name="' + esc(field.id) + '" maxlength="' + (field.maxLength || 200) + '" value="' + defT + '" autocomplete="off">';
+            }
+          } else if (field.kind === "number") {
+            html += '<input type="number" name="' + esc(field.id) + '"' +
+              (field.min !== undefined ? ' min="' + field.min + '"' : "") +
+              (field.max !== undefined ? ' max="' + field.max + '"' : "") +
+              (field.step !== undefined ? ' step="' + field.step + '"' : ' step="any"') +
+              (field.default !== undefined ? ' value="' + field.default + '"' : "") + ">";
+          } else if (field.kind === "toggle") {
+            html += '<span class="row"><input type="checkbox" name="' + esc(field.id) + '"' + (field.default ? " checked" : "") + "> " + esc(field.hint || field.label) + "</span>";
+          } else if (field.kind === "choice") {
+            var multi = field.selection === "multiple";
+            var defs = Array.isArray(field.default) ? field.default : [];
+            html += '<select name="' + esc(field.id) + '"' + (multi ? " multiple" : "") + ">";
+            if (!multi && !field.required) html += '<option value="">--</option>';
+            for (var k = 0; k < field.options.length; k++) {
+              var opt = field.options[k];
+              var sel = defs.indexOf(opt.id) !== -1 ? " selected" : "";
+              html += '<option value="' + esc(opt.id) + '"' + sel + ">" + esc(opt.label) + "</option>";
+            }
+            html += "</select>";
+          } else if (field.kind === "date") {
+            html += '<input type="' + (field.withTime ? "datetime-local" : "date") + '" name="' + esc(field.id) + '"' +
+              (field.min ? ' min="' + esc(field.min) + '"' : "") +
+              (field.max ? ' max="' + esc(field.max) + '"' : "") +
+              (field.default ? ' value="' + esc(field.default) + '"' : "") + ">";
+          }
+          if (field.hint && field.kind !== "toggle") html += '<span class="hint">' + esc(field.hint) + "</span>";
+          if (field.error) html += '<span class="err">' + esc(field.error) + "</span>";
+          html += "</label>";
+        }
+        html += '<div class="actions"><button type="button" id="dismiss"' + (pending ? " disabled" : "") + '>Dismiss</button><button type="submit" class="primary"' + (pending ? " disabled" : "") + ">" + esc(snap.submitLabel || "Send") + "</button></div></form>";
+        app.innerHTML = html;
+
+        var form = document.getElementById("f");
+        document.getElementById("dismiss").onclick = function () {
+          if (pending || !window.webxdc) return;
+          pending = true;
+          render();
+          window.webxdc.sendUpdate({ payload: { v: 1, action: "dismiss", baseSeq: snap.seq }, summary: "Dismissed" }, "Dismissed");
+        };
+        form.onsubmit = function (ev) {
+          ev.preventDefault();
+          if (pending || !window.webxdc) return;
+          var values = {};
+          for (var i = 0; i < snap.fields.length; i++) {
+            var fld = snap.fields[i];
+            var el = form.elements[fld.id];
+            if (!el) continue;
+            if (fld.kind === "toggle") {
+              values[fld.id] = Boolean(el.checked);
+            } else if (fld.kind === "number") {
+              if (el.value !== "") values[fld.id] = Number(el.value);
+            } else if (fld.kind === "choice") {
+              var picked = [];
+              for (var m = 0; m < el.options.length; m++) {
+                if (el.options[m].selected && el.options[m].value) picked.push(el.options[m].value);
+              }
+              if (picked.length > 0) values[fld.id] = picked;
+            } else {
+              var str = String(el.value || "").trim();
+              if (str.length > 0) values[fld.id] = str;
+            }
+          }
+          pending = true;
+          render();
+          window.webxdc.sendUpdate({ payload: { v: 1, action: "submit", baseSeq: snap.seq, values: values }, summary: "Sent" }, "Sent");
+        };
+      }
+
+      if (window.webxdc && window.webxdc.setUpdateListener) {
+        window.webxdc.setUpdateListener(function (update) {
+          var p = update && update.payload;
+          if (!p || p.v !== 1) return;
+          if (typeof p.seq === "number" && (!snap || p.seq > snap.seq)) {
+            snap = p;
+            pending = false;
+            render();
+          }
+        }, 0);
+      } else {
+        render();
+      }
+    })();
+  </script>
+</body>
+</html>

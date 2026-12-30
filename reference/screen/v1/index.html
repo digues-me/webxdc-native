@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Screen Control</title>
+<style>
+:root{color-scheme:light dark;--bg:#fafaf9;--card:#fff;--sub:#f5f5f4;--fg:#1c1917;--muted:#57534e;--border:#e7e5e4;--accent:#1d4ed8;--accent-fg:#fff;--warn:#b45309}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1c1917;--sub:#24211f;--fg:#f5f5f4;--muted:#a8a29e;--border:#2e2a27;--accent:#60a5fa;--accent-fg:#0c1222;--warn:#fbbf24}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;display:grid;min-height:100vh;grid-template-rows:auto 1fr auto}
+header,footer{padding:10px 12px;background:var(--card);border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+footer{border-bottom:0;border-top:1px solid var(--border)}
+.title{font-weight:600;font-size:15px}
+.meta{font-size:12px;color:var(--muted)}
+.origin{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 6px;border-radius:4px;background:var(--sub);border:1px solid var(--border)}
+.stage{position:relative;display:grid;place-items:center;background:#111318;overflow:auto;padding:8px}
+.stage img{max-width:100%;max-height:72vh;display:block;border-radius:6px;user-select:none;-webkit-user-drag:none;cursor:crosshair}
+.empty{color:#a8a29e;text-align:center;padding:24px;max-width:360px}
+.controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}
+input[type=text]{flex:1;min-width:140px;min-height:36px;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--sub);color:var(--fg);font:inherit}
+button{min-height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--sub);color:var(--fg);font:500 13px/1 inherit;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button:disabled{opacity:.45;cursor:default}
+.notice{width:100%;font-size:12px;color:var(--muted)}
+</style>
+<script src="webxdc.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <div class="title" id="title">Screen session</div>
+    <div class="meta" id="reason">Waiting for snapshot...</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:6px">
+    <span class="origin" id="origin" hidden></span>
+    <span class="meta" id="status"></span>
+  </div>
+</header>
+<main class="stage">
+  <img id="frame" alt="Remote screen" hidden>
+  <div class="empty" id="empty">Connect to view or control the remote screen</div>
+</main>
+<footer>
+  <div class="controls" id="session-btns">
+    <button class="primary" id="btn-control" type="button" hidden>Take control</button>
+    <button id="btn-watch" type="button" hidden>Watch live</button>
+    <button class="primary" id="btn-return" type="button" hidden>Return control</button>
+    <button id="btn-release" type="button" hidden>End session</button>
+    <button id="btn-dismiss" type="button" hidden>Dismiss</button>
+  </div>
+  <div class="controls" id="input-bar" hidden>
+    <input type="text" id="text-input" placeholder="Type text to send..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <button class="primary" id="btn-send" type="button">Send</button>
+    <button type="button" data-key="Enter">Enter</button>
+    <button type="button" data-key="Tab">Tab</button>
+    <button type="button" data-key="Escape">Esc</button>
+    <button type="button" data-key="Backspace">Bksp</button>
+    <div class="notice">Everything you type goes to this bot</div>
+  </div>
+</footer>
+<script>
+(() => {
+  const TERMINAL = new Set(["released", "cancelled", "expired"]);
+  const ENC = new TextEncoder();
+  const DEC = new TextDecoder("utf-8", { fatal: true });
+  const HDR = 21;
+
+  let snapshot = null;
+  let pendingAction = null;
+  let mySid = null;
+  let rt = null;
+  let outSeq = 0;
+  let inputId = 0;
+  let metaGen = 1;
+  let pingTimer = null;
+  let lastBlobUrl = null;
+
+  const $ = (id) => document.getElementById(id);
+  const frameEl = $("frame");
+  const emptyEl = $("empty");
+
+  function genSid() {
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  function encodeFrame(type, sidHex, n, body) {
+    const out = new Uint8Array(HDR + body.length);
+    out[0] = type;
+    for (let i = 0; i < 16; i += 1) out[1 + i] = parseInt(sidHex.slice(i * 2, i * 2 + 2), 16);
+    new DataView(out.buffer).setUint32(17, n >>> 0, false);
+    out.set(body, HDR);
+    return out;
+  }
+
+  function sendJson(obj) {
+    if (!rt || !mySid) return;
+    outSeq += 1;
+    rt.send(encodeFrame(0x01, mySid, outSeq, ENC.encode(JSON.stringify(obj))));
+  }
+
+  function sendAction(payload, summary) {
+    if (!window.webxdc || !window.webxdc.sendUpdate) return;
+    window.webxdc.sendUpdate({ payload, summary }, summary);
+  }
+
+  function stopRealtime(sendBye) {
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    if (sendBye) sendJson({ t: "bye" });
+    if (rt && rt.leave) { try { rt.leave(); } catch {} }
+    rt = null;
+    if (lastBlobUrl) { URL.revokeObjectURL(lastBlobUrl); lastBlobUrl = null; }
+    frameEl.hidden = true;
+    frameEl.removeAttribute("src");
+  }
+
+  function startRealtime() {
+    if (!window.webxdc || !window.webxdc.joinRealtimeChannel) return;
+    stopRealtime(false);
+    rt = window.webxdc.joinRealtimeChannel();
+    rt.setListener((raw) => {
+      const buf = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+      if (buf.byteLength < HDR) return;
+      const type = buf[0];
+      let sid = "";
+      for (let i = 1; i < 17; i += 1) sid += buf[i].toString(16).padStart(2, "0");
+      if (mySid && sid !== mySid) return;
+      const n = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(17, false);
+      const body = buf.subarray(HDR);
+      if (type === 0x04) {
+        const url = URL.createObjectURL(new Blob([body], { type: "image/jpeg" }));
+        if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+        lastBlobUrl = url;
+        frameEl.src = url;
+        frameEl.hidden = false;
+        emptyEl.hidden = true;
+        sendJson({ t: "ack", n });
+      } else if (type === 0x01) {
+        try {
+          const msg = JSON.parse(DEC.decode(body));
+          if (msg && msg.t === "meta") {
+            if (typeof msg.gen === "number") metaGen = msg.gen;
+            if (msg.origin) { $("origin").textContent = msg.origin; $("origin").hidden = false; }
+          }
+        } catch {}
+      }
+    });
+    sendJson({ t: "hello", v: 1, caps: ["jpeg"], maxW: 1280, maxH: 800 });
+    pingTimer = setInterval(() => sendJson({ t: "ping" }), 5000);
+  }
+
+  function render() {
+    if (!snapshot) return;
+    $("title").textContent = snapshot.title || (snapshot.target && snapshot.target.label) || "Screen session";
+    $("reason").textContent = snapshot.reason || "";
+    const isTerm = TERMINAL.has(snapshot.state);
+    const isMine = Boolean(mySid && snapshot.sid === mySid);
+    const canInput = snapshot.state === "active" && snapshot.mode === "control" && isMine;
+
+    const statusMap = {
+      waiting: snapshot.mode === "control" ? "Paused for you" : "Waiting",
+      active: snapshot.mode === "control" ? "In control" : "Watching",
+      released: "Ended",
+      cancelled: "Cancelled",
+      expired: "Expired",
+    };
+    $("status").textContent = pendingAction ? "Working..." : (statusMap[snapshot.state] || snapshot.state);
+
+    $("btn-control").hidden = isTerm || !(snapshot.allowControl && (snapshot.state === "waiting" || (snapshot.state === "active" && snapshot.mode === "view")));
+    $("btn-watch").hidden = isTerm || snapshot.state !== "waiting";
+    $("btn-return").hidden = isTerm || !(snapshot.mode === "control" && (isMine || !snapshot.sid));
+    $("btn-release").hidden = isTerm || !(snapshot.state === "active" && isMine);
+    $("btn-dismiss").hidden = isTerm;
+    $("input-bar").hidden = !canInput;
+
+    if (isTerm) {
+      stopRealtime(false);
+      emptyEl.hidden = false;
+      emptyEl.textContent = "Session " + snapshot.state;
+    } else if (frameEl.hidden) {
+      emptyEl.hidden = false;
+      emptyEl.textContent = snapshot.state === "active" && isMine ? "Connecting live stream..." : "Select Watch live or Take control to connect";
+    }
+  }
+
+  function applyUpdate(payload) {
+    if (!payload || payload.v !== 1) return;
+    if (snapshot && TERMINAL.has(snapshot.state)) return;
+    if (typeof payload.seq === "number") {
+      if (snapshot && payload.seq <= snapshot.seq) return;
+      snapshot = payload;
+      pendingAction = null;
+      render();
+    } else if (typeof payload.action === "string" && snapshot && !pendingAction) {
+      pendingAction = payload;
+      render();
+    }
+  }
+
+  $("btn-control").addEventListener("click", () => {
+    if (!snapshot) return;
+    if (snapshot.state === "active" && mySid && snapshot.sid === mySid) {
+      sendAction({ v: 1, action: "requestControl", sid: mySid }, "Requested control");
+      sendJson({ t: "mode", mode: "control" });
+      return;
+    }
+    mySid = genSid();
+    outSeq = 0;
+    sendAction({ v: 1, action: "connect", sid: mySid, mode: "control" }, "Connected");
+    startRealtime();
+  });
+
+  $("btn-watch").addEventListener("click", () => {
+    mySid = genSid();
+    outSeq = 0;
+    sendAction({ v: 1, action: "connect", sid: mySid, mode: "view" }, "Connected");
+    startRealtime();
+  });
+
+  $("btn-return").addEventListener("click", () => {
+    const sid = (snapshot && snapshot.sid) || mySid;
+    if (!sid) return;
+    sendAction({ v: 1, action: "returnControl", sid }, "Control returned");
+    sendJson({ t: "mode", mode: "view" });
+  });
+
+  $("btn-release").addEventListener("click", () => {
+    const sid = (snapshot && snapshot.sid) || mySid;
+    if (!sid) return;
+    sendAction({ v: 1, action: "release", sid }, "Session ended");
+    stopRealtime(true);
+  });
+
+  $("btn-dismiss").addEventListener("click", () => {
+    sendAction({ v: 1, action: "dismiss" }, "Dismissed");
+    stopRealtime(true);
+  });
+
+  frameEl.addEventListener("click", (e) => {
+    if (!snapshot || snapshot.state !== "active" || snapshot.mode !== "control" || snapshot.sid !== mySid) return;
+    const rect = frameEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    inputId += 1;
+    sendJson({ t: "click", x, y, button: "left", count: 1, gen: metaGen, id: inputId });
+  });
+
+  $("btn-send").addEventListener("click", () => {
+    const val = $("text-input").value;
+    if (!val) return;
+    inputId += 1;
+    sendJson({ t: "text", s: val, id: inputId });
+    $("text-input").value = "";
+  });
+
+  document.querySelectorAll("[data-key]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      inputId += 1;
+      sendJson({ t: "key", k: btn.dataset.key, phase: "press", id: inputId });
+    });
+  });
+
+  window.addEventListener("pagehide", () => stopRealtime(true));
+
+  if (window.webxdc && window.webxdc.setUpdateListener) {
+    window.webxdc.setUpdateListener((u) => applyUpdate(u && u.payload), 0);
+  }
+})();
+</script>
+</body>
+</html>

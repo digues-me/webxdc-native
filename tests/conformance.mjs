@@ -5,19 +5,48 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateSchema } from "./json-schema.mjs";
 import { validateBotAvatarArchive } from "../reference/bot-avatar/v1/parse.js";
-import { buildAssistantTaskSnapshot, utf8ByteLength } from "agent-chat-controls";
+import {
+  buildAssistantTaskSnapshot,
+  buildOpenSecretSnapshot,
+  buildWaitingScreenSnapshot,
+  buildWaitingTerminalSnapshot,
+  parseFormSnapshot,
+  utf8ByteLength,
+} from "agent-chat-controls";
 import {
   buildAssistantTaskEnvelope,
   buildBotConfigEnvelope,
+  buildFormActionEnvelope,
+  buildFormEnvelope,
   buildOpenQuestionSnapshot,
+  buildScreenActionEnvelope,
+  buildScreenEnvelope,
+  buildSecretEnvelope,
   buildStatusUpdateEnvelope,
+  buildTerminalActionEnvelope,
+  buildTerminalEnvelope,
+  checkWorstCaseFormEnvelopeBytes,
+  decodeJpegFrame,
+  decodeTerminalInputFrame,
+  decodeTerminalOutputFrame,
   encodeControlFrame,
+  encodeJpegFrame,
+  encodeTerminalInputFrame,
+  encodeTerminalOutputFrame,
   fitBotConfigSnapshot,
+  generateSecretHandoffKeyPair,
   getAskXdcBuffer,
   getAssistantTaskXdcBuffer,
   getBotConfigXdcBuffer,
+  getFormXdcBuffer,
   getPresenceXdcBuffer,
+  getScreenXdcBuffer,
+  getSecretXdcBuffer,
+  getTerminalXdcBuffer,
+  REALTIME_MAX_BODY_BYTES,
   reducePresenceFrames,
+  sealSecretValues,
+  unsealSecretValues,
 } from "../dist-ts/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,6 +82,10 @@ for (const expected of [
   { dir: "reference/bot-avatar/v1", type: "bot-avatar", version: 1 },
   { dir: "reference/bot-config/v1", type: "bot-config", version: 1 },
   { dir: "reference/assistant-task/v1", type: "assistant-task", version: 1 },
+  { dir: "reference/secret/v1", type: "secret", version: 1 },
+  { dir: "reference/screen/v1", type: "screen", version: 1 },
+  { dir: "reference/form/v1", type: "form", version: 1 },
+  { dir: "reference/terminal/v1", type: "terminal", version: 1 },
 ]) {
   const raw = fs.readFileSync(path.join(root, expected.dir, "native.json"));
   assert.ok(raw.byteLength <= 1024, `${expected.dir}/native.json exceeds 1024 bytes`);
@@ -81,7 +114,23 @@ assert.equal(
   sha256Hex(getAskXdcBuffer()),
   "9ec4299f02c3f04c0986a7ad3d59536511ff749dbaf79017e0fafaef9e382ada",
 );
-console.log("PASS  all 4 canonical .xdc pack SHA-256 locks");
+assert.equal(
+  sha256Hex(getSecretXdcBuffer()),
+  "34e14a528a78b72419852156b7a0c43dca640e1f430f3ea73579a8661c4fbfc6",
+);
+assert.equal(
+  sha256Hex(getScreenXdcBuffer()),
+  "cacaef7b665302e2825ec42c81db85ad741f96f12a7f90b98e5ece7d3e82128f",
+);
+assert.equal(
+  sha256Hex(getFormXdcBuffer()),
+  "75fc4e2a15f8fd4c02c3f85c3ed947bc62e81b2ac4fbb546a5ef7d68a67ae3db",
+);
+assert.equal(
+  sha256Hex(getTerminalXdcBuffer()),
+  "091766bd00711f196bdb4691140454432394ff760f9ac3aaa87a96f3707fbde0",
+);
+console.log("PASS  all 8 canonical .xdc pack SHA-256 locks");
 
 // 4. Auto-discover and run all WebXDC binding fixtures.
 let passed = 0;
@@ -178,6 +227,140 @@ for (const file of fs.readdirSync(avatarArchiveDir).filter((f) => f.endsWith(".j
     assert.ok(utf8ByteLength(buildAssistantTaskEnvelope(heavyTask.snapshot, { notify: true })) <= 8192);
   }
   console.log("PASS  8,192-byte WebXDC envelope caps (ask, bot-config, assistant-task)");
+}
+
+// 6. Verify secret v1 sealing/unsealing and envelope cap.
+{
+  const kp = generateSecretHandoffKeyPair();
+  assert.equal(kp.publicKey.length, 43);
+  const open = buildOpenSecretSnapshot({
+    title: "API Key",
+    prompt: "Enter your API token",
+    url: "https://example.com/tokens",
+    retention: "task",
+    handoff_pk: kp.publicKey,
+    fields: [
+      { id: "email", label: "Email", kind: "text" },
+      { id: "token", label: "Token", kind: "secret" },
+    ],
+    expiresAt: 1798395600,
+  });
+  assert.equal(open.ok, true);
+  if (open.ok) {
+    const env = buildSecretEnvelope(open.snapshot, { isOpening: true });
+    assert.ok(utf8ByteLength(env) <= 8192);
+  }
+  const sealed = sealSecretValues(kp.publicKey, { email: "marc@example.org", token: "sk-test-123" });
+  const unsealed = unsealSecretValues(kp.publicKey, kp.privateKey, sealed);
+  assert.equal(Object.getPrototypeOf(unsealed), null);
+  assert.deepEqual({ ...unsealed }, { email: "marc@example.org", token: "sk-test-123" });
+  // Tamper check
+  const tampered = sealed.slice(0, -2) + (sealed.endsWith("AA") ? "BB" : "AA");
+  assert.throws(() => unsealSecretValues(kp.publicKey, kp.privateKey, tampered));
+  kp.privateKey.fill(0);
+  console.log("PASS  secret v1 X25519 + HKDF-SHA256 + ChaCha20-Poly1305 seal/unseal & tamper check");
+}
+
+// 7. Verify screen v1 0x04 JPEG binary framing and 8,192-byte envelope cap.
+{
+  const sid = "0123456789abcdef0123456789abcdef";
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+  const encoded = encodeJpegFrame(sid, 42, fakeJpeg);
+  const decoded = decodeJpegFrame(encoded);
+  assert.ok(decoded);
+  assert.equal(decoded.type, 0x04);
+  assert.equal(decoded.sidHex, sid);
+  assert.equal(decoded.n, 42);
+  assert.deepEqual(Array.from(decoded.body), Array.from(fakeJpeg));
+  assert.throws(() => encodeJpegFrame(sid, 43, new Uint8Array(REALTIME_MAX_BODY_BYTES + 1)));
+
+  const waiting = buildWaitingScreenSnapshot({
+    title: "Sign in to GitHub",
+    reason: "2FA prompt requires manual confirmation",
+    target: { id: "tab-1", kind: "browser-tab", label: "GitHub" },
+    viewport: { width: 1280, height: 800 },
+    taskId: "task-42",
+    expiresAt: 1798395600,
+  });
+  assert.equal(waiting.ok, true);
+  if (waiting.ok) {
+    const env = buildScreenEnvelope(waiting.snapshot, { isOpening: true });
+    assert.ok(utf8ByteLength(env) <= 8192);
+    assert.ok(env.notify?.["*"]);
+  }
+  const actEnv = buildScreenActionEnvelope({ action: "returnControl", sid });
+  assert.ok(utf8ByteLength(actEnv) <= 8192);
+  assert.equal(actEnv.payload.action, "returnControl");
+  console.log("PASS  screen v1 0x04 JPEG binary framing & 8,192-byte envelope cap");
+}
+
+// 8. Verify form v1 worst-case 8,192-byte envelope cap and action envelope.
+{
+  const open = parseFormSnapshot({
+    v: 1,
+    seq: 1,
+    state: "open",
+    title: "Bug report",
+    prompt: "Describe the issue",
+    fields: [
+      { id: "summary", kind: "text", label: "Summary", maxLength: 120, required: true },
+      { id: "notes", kind: "text", label: "Details", multiline: true, maxLength: 500 },
+      { id: "severity", kind: "choice", label: "Severity", options: [{ id: "low", label: "Low" }, { id: "high", label: "High" }] },
+      { id: "urgent", kind: "toggle", label: "Urgent" },
+    ],
+  });
+  assert.ok(open);
+  assert.equal(checkWorstCaseFormEnvelopeBytes(open).ok, true);
+  const env = buildFormEnvelope(open, { isOpening: true });
+  assert.ok(utf8ByteLength(env) <= 8192);
+  assert.ok(env.notify?.["*"]);
+  const actEnv = buildFormActionEnvelope({ action: "submit", baseSeq: 1, values: { summary: "Crash", urgent: false } });
+  assert.ok(utf8ByteLength(actEnv) <= 8192);
+  assert.equal(actEnv.payload.action, "submit");
+  console.log("PASS  form v1 worst-case 8,192-byte envelope cap");
+}
+
+// 9. Verify terminal v1 0x02/0x03 binary framing and 8,192-byte envelope cap.
+{
+  const sid = "0123456789abcdef0123456789abcdef";
+  const outBytes = new TextEncoder().encode("hello\r\n");
+  const encodedOut = encodeTerminalOutputFrame(sid, 1, outBytes);
+  const decodedOut = decodeTerminalOutputFrame(encodedOut);
+  assert.ok(decodedOut);
+  assert.equal(decodedOut.type, 0x02);
+  assert.equal(decodedOut.sidHex, sid);
+  assert.equal(decodedOut.n, 1);
+  assert.deepEqual(Array.from(decodedOut.body), Array.from(outBytes));
+  assert.equal(decodeTerminalInputFrame(encodedOut), null);
+
+  const inBytes = new TextEncoder().encode("ls -la\r");
+  const encodedIn = encodeTerminalInputFrame(sid, 2, inBytes);
+  const decodedIn = decodeTerminalInputFrame(encodedIn);
+  assert.ok(decodedIn);
+  assert.equal(decodedIn.type, 0x03);
+  assert.equal(decodedIn.n, 2);
+  assert.deepEqual(Array.from(decodedIn.body), Array.from(inBytes));
+  assert.equal(decodeTerminalOutputFrame(encodedIn), null);
+
+  const waiting = buildWaitingTerminalSnapshot({
+    title: "devbox · myapp",
+    cwd: "~/projects/myapp",
+    shell: "zsh",
+    cols: 120,
+    rows: 34,
+    allowControl: true,
+    expiresAt: 1798395600,
+  });
+  assert.equal(waiting.ok, true);
+  if (waiting.ok) {
+    const env = buildTerminalEnvelope(waiting.snapshot, { isOpening: true });
+    assert.ok(utf8ByteLength(env) <= 8192);
+    assert.ok(env.notify?.["*"]);
+  }
+  const actEnv = buildTerminalActionEnvelope({ action: "connect", sid, mode: "view", cols: 120, rows: 34 });
+  assert.ok(utf8ByteLength(actEnv) <= 8192);
+  assert.equal(actEnv.payload.action, "connect");
+  console.log("PASS  terminal v1 0x02/0x03 binary framing & 8,192-byte envelope cap");
 }
 
 console.log(`\nAll ${passed} WebXDC binding fixtures passed.`);
