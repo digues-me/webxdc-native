@@ -5,18 +5,28 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateSchema } from "./json-schema.mjs";
 import { validateBotAvatarArchive } from "../reference/bot-avatar/v1/parse.js";
-import { buildAssistantTaskSnapshot, utf8ByteLength } from "agent-chat-controls";
+import {
+  buildAssistantTaskSnapshot,
+  buildWaitingScreenSnapshot,
+  utf8ByteLength,
+} from "agent-chat-controls";
 import {
   buildAssistantTaskEnvelope,
   buildBotConfigEnvelope,
   buildOpenQuestionSnapshot,
+  buildScreenActionEnvelope,
+  buildScreenEnvelope,
   buildStatusUpdateEnvelope,
+  decodeJpegFrame,
   encodeControlFrame,
+  encodeJpegFrame,
   fitBotConfigSnapshot,
   getAskXdcBuffer,
   getAssistantTaskXdcBuffer,
   getBotConfigXdcBuffer,
   getPresenceXdcBuffer,
+  getScreenXdcBuffer,
+  REALTIME_MAX_BODY_BYTES,
   reducePresenceFrames,
 } from "../dist-ts/index.js";
 
@@ -53,6 +63,7 @@ for (const expected of [
   { dir: "reference/bot-avatar/v1", type: "bot-avatar", version: 1 },
   { dir: "reference/bot-config/v1", type: "bot-config", version: 1 },
   { dir: "reference/assistant-task/v1", type: "assistant-task", version: 1 },
+  { dir: "reference/screen/v1", type: "screen", version: 1 },
 ]) {
   const raw = fs.readFileSync(path.join(root, expected.dir, "native.json"));
   assert.ok(raw.byteLength <= 1024, `${expected.dir}/native.json exceeds 1024 bytes`);
@@ -81,7 +92,11 @@ assert.equal(
   sha256Hex(getAskXdcBuffer()),
   "9ec4299f02c3f04c0986a7ad3d59536511ff749dbaf79017e0fafaef9e382ada",
 );
-console.log("PASS  all 4 canonical .xdc pack SHA-256 locks");
+assert.equal(
+  sha256Hex(getScreenXdcBuffer()),
+  "cacaef7b665302e2825ec42c81db85ad741f96f12a7f90b98e5ece7d3e82128f",
+);
+console.log("PASS  all 5 canonical .xdc pack SHA-256 locks");
 
 // 4. Auto-discover and run all WebXDC binding fixtures.
 let passed = 0;
@@ -178,6 +193,39 @@ for (const file of fs.readdirSync(avatarArchiveDir).filter((f) => f.endsWith(".j
     assert.ok(utf8ByteLength(buildAssistantTaskEnvelope(heavyTask.snapshot, { notify: true })) <= 8192);
   }
   console.log("PASS  8,192-byte WebXDC envelope caps (ask, bot-config, assistant-task)");
+}
+
+// 6. Verify screen v1 0x04 JPEG binary framing and 8,192-byte envelope cap.
+{
+  const sid = "0123456789abcdef0123456789abcdef";
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+  const encoded = encodeJpegFrame(sid, 42, fakeJpeg);
+  const decoded = decodeJpegFrame(encoded);
+  assert.ok(decoded);
+  assert.equal(decoded.type, 0x04);
+  assert.equal(decoded.sidHex, sid);
+  assert.equal(decoded.n, 42);
+  assert.deepEqual(Array.from(decoded.body), Array.from(fakeJpeg));
+  assert.throws(() => encodeJpegFrame(sid, 43, new Uint8Array(REALTIME_MAX_BODY_BYTES + 1)));
+
+  const waiting = buildWaitingScreenSnapshot({
+    title: "Sign in to GitHub",
+    reason: "2FA prompt requires manual confirmation",
+    target: { id: "tab-1", kind: "browser-tab", label: "GitHub" },
+    viewport: { width: 1280, height: 800 },
+    taskId: "task-42",
+    expiresAt: 1798395600,
+  });
+  assert.equal(waiting.ok, true);
+  if (waiting.ok) {
+    const env = buildScreenEnvelope(waiting.snapshot, { isOpening: true });
+    assert.ok(utf8ByteLength(env) <= 8192);
+    assert.ok(env.notify?.["*"]);
+  }
+  const actEnv = buildScreenActionEnvelope({ action: "returnControl", sid });
+  assert.ok(utf8ByteLength(actEnv) <= 8192);
+  assert.equal(actEnv.payload.action, "returnControl");
+  console.log("PASS  screen v1 0x04 JPEG binary framing & 8,192-byte envelope cap");
 }
 
 console.log(`\nAll ${passed} WebXDC binding fixtures passed.`);

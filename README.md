@@ -53,6 +53,7 @@ Full packaging, validation and framing rules live in [`spec/core.md`](spec/core.
 | `bot-config` | [`bot-config-v1.config.xdc`](packs/bot-config-v1.config.xdc) | Status updates | Interactive `index.html` | [bot-config v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/bot-config/v1.md) |
 | `presence` | [`presence-v1.presence.xdc`](packs/presence-v1.presence.xdc) | Realtime frames | Limited `index.html` | [presence v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/presence/v1.md) |
 | `bot-avatar` | Built with [`tools/bot-avatar/`](tools/bot-avatar/README.md) | Asset pack | Static image, also set as profile photo | [bot-avatar v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/bot-avatar/v1.md) |
+| `screen` | [`screen-v1.screen.xdc`](packs/screen-v1.screen.xdc) | Status updates + WebRTC / realtime | Live JPEG viewer + basic control `index.html` | [screen v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/screen/v1.md) ([binding](spec/bindings/webxdc/screen.md)) |
 
 ### Delta Chat messaging cards
 

@@ -5,6 +5,7 @@ let cachedAskXdc: Buffer | null = null;
 let cachedPresenceXdc: Buffer | null = null;
 let cachedBotConfigXdc: Buffer | null = null;
 let cachedAssistantTaskXdc: Buffer | null = null;
+let cachedScreenXdc: Buffer | null = null;
 
 function readPack(filename: string): Buffer {
   // Compiled output lives at dist-ts/packs.js -> ../packs/<filename>
@@ -30,4 +31,9 @@ export function getBotConfigXdcBuffer(): Buffer {
 export function getAssistantTaskXdcBuffer(): Buffer {
   if (!cachedAssistantTaskXdc) cachedAssistantTaskXdc = readPack("assistant-task-v1.task.xdc");
   return cachedAssistantTaskXdc;
+}
+
+export function getScreenXdcBuffer(): Buffer {
+  if (!cachedScreenXdc) cachedScreenXdc = readPack("screen-v1.screen.xdc");
+  return cachedScreenXdc;
 }
