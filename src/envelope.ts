@@ -21,6 +21,8 @@ import {
   type FormValues,
   type QuestionCardInput,
   type SecretSnapshot,
+  type TerminalAction,
+  type TerminalSnapshot,
 } from "agent-chat-controls";
 
 export const MAX_UPDATE_BYTES = 8_192;
@@ -55,6 +57,13 @@ export interface SecretEnvelope {
 
 export interface FormEnvelope {
   payload: FormSnapshot;
+  summary: string;
+  document?: string;
+  notify?: Record<string, string>;
+}
+
+export interface TerminalEnvelope {
+  payload: TerminalSnapshot;
   summary: string;
   document?: string;
   notify?: Record<string, string>;
@@ -594,4 +603,64 @@ export function checkWorstCaseFormEnvelopeBytes(
     return { ok: false, bytes: echoBytes };
   }
   return { ok: true };
+}
+
+export function buildTerminalEnvelope(
+  snapshot: TerminalSnapshot,
+  opts: { isOpening?: boolean; notify?: boolean } = {},
+): TerminalEnvelope {
+  const label = snapshot.title ?? snapshot.shell ?? "Terminal";
+  let summary: string;
+  if (snapshot.state === "waiting") {
+    summary = `Terminal ready: ${label}`;
+  } else if (snapshot.state === "active") {
+    summary = snapshot.mode === "control" ? `Terminal control: ${label}` : `Terminal live: ${label}`;
+  } else if (snapshot.state === "closed") {
+    summary =
+      snapshot.exitCode !== undefined
+        ? `Terminal exited (${snapshot.exitCode}): ${label}`
+        : `Terminal closed: ${label}`;
+  } else if (snapshot.state === "cancelled") {
+    summary = `Terminal cancelled: ${label}`;
+  } else {
+    summary = `Terminal expired: ${label}`;
+  }
+
+  const envelope: TerminalEnvelope = {
+    payload: snapshot,
+    summary: sliceCodePoints(summary, 140),
+  };
+  if (snapshot.title !== undefined) {
+    envelope.document = sliceCodePoints(snapshot.title, 80);
+  }
+  const shouldNotify = opts.notify ?? Boolean(opts.isOpening);
+  if (shouldNotify) {
+    envelope.notify = { "*": envelope.summary };
+  }
+  return envelope;
+}
+
+export function buildTerminalActionEnvelope(action: TerminalAction): StatusUpdateEnvelope {
+  let summary: string;
+  switch (action.action) {
+    case "connect":
+      summary = action.mode === "control" ? "Requested terminal control" : "Connected";
+      break;
+    case "requestControl":
+      summary = "Requested terminal control";
+      break;
+    case "returnControl":
+      summary = "Control returned";
+      break;
+    case "disconnect":
+      summary = "Disconnected";
+      break;
+    case "dismiss":
+      summary = "Dismissed";
+      break;
+  }
+  return {
+    payload: { v: 1, ...action },
+    summary,
+  };
 }
