@@ -7,8 +7,8 @@ let cachedBotConfigXdc: Buffer | null = null;
 let cachedAssistantTaskXdc: Buffer | null = null;
 
 function readPack(filename: string): Buffer {
-  // Compiled output lives at dist-ts/webxdc/packs.js -> ../../packs/<filename>
-  const packPath = fileURLToPath(new URL(`../../packs/${filename}`, import.meta.url));
+  // Compiled output lives at dist-ts/packs.js -> ../packs/<filename>
+  const packPath = fileURLToPath(new URL(`../packs/${filename}`, import.meta.url));
   return readFileSync(packPath);
 }
 

@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "types": [],
-    "lib": ["ES2024", "DOM"],
-    "noEmit": true
-  },
-  "include": ["src/primitives/**/*.ts"]
-}

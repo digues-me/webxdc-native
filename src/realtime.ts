@@ -1,4 +1,4 @@
-import { parsePresenceEvent, type ParsePresenceOptions, type PresenceEvent } from "../primitives/presence.ts";
+import { parsePresenceEvent, type ParsePresenceOptions, type PresenceEvent } from "chat-primitives";
 
 export const REALTIME_HEADER_BYTES = 21;
 export const REALTIME_MAX_BYTES = 128_000;

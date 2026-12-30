@@ -2,26 +2,22 @@ import {
   MAX_BATCH_TEXT_CODE_POINTS,
   MAX_DETAILS_CODE_POINTS,
   buildTerminalSnapshot,
+  codePointLength,
+  parseBotConfigSnapshot,
+  sliceCodePoints,
   snapshotToWirePayload,
+  utf8ByteLength,
+  utf8StringByteLength,
   validateSnapshot,
   type ApprovalCardInput,
   type AskBatchAnswer,
   type AskOptionStyle,
   type AskSnapshot,
+  type AssistantTaskSnapshot,
   type BatchQuestionCardInput,
-  type QuestionCardInput,
-} from "../primitives/ask.ts";
-import {
-  parseBotConfigSnapshot,
   type BotConfigSnapshot,
-} from "../primitives/bot-config.ts";
-import type { AssistantTaskSnapshot } from "../primitives/assistant-task.ts";
-import {
-  codePointLength,
-  sliceCodePoints,
-  utf8ByteLength,
-  utf8StringByteLength,
-} from "../primitives/text.ts";
+  type QuestionCardInput,
+} from "chat-primitives";
 
 export const MAX_UPDATE_BYTES = 8_192;
 
