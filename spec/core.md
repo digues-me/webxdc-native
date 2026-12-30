@@ -1,6 +1,6 @@
 # WebXDC Transport Binding (`webxdc-native` v1)
 
-This document specifies how [Chat Primitives](../../primitives/core.md) are carried over [WebXDC](https://webxdc.org) and Delta Chat without modifying the Delta Chat core.
+This document specifies how [Chat Primitives](https://github.com/digues-me/chat-primitives/blob/main/spec/core.md) are carried over [WebXDC](https://webxdc.org) and Delta Chat without modifying the Delta Chat core.
 
 ## 1. Package format (`.xdc`)
 
@@ -22,7 +22,7 @@ A type may suggest a filename suffix (`.ask.xdc`, `.config.xdc`, `.task.xdc`, `.
 
 ## 2. `native.json` manifest
 
-Schema: [`schemas/bindings/webxdc/native-manifest.v1.schema.json`](../../../schemas/bindings/webxdc/native-manifest.v1.schema.json).
+Schema: [`schemas/native-manifest.v1.schema.json`](../schemas/native-manifest.v1.schema.json).
 
 ```json
 {
