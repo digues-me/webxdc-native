@@ -15,7 +15,7 @@ Delta Chat does not attach a core-verified sender to WebXDC status updates retur
 
 ## pack `ask-v1.ask.xdc` once
 
-pack the supplied HTML and JS once and reuse the same ~7 KB `.ask.xdc` file for every prompt
+pack the supplied HTML and JS once and reuse the same 34 KB `.ask.xdc` file for every prompt
 
 ```sh
 ./scripts/pack-ask-v1.sh

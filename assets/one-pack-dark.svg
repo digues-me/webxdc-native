@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 312" width="820" height="312" role="img" aria-label="One ask-v1.ask.xdc archive contains native.json, manifest.toml, reduce.js and index.html. Digues reads native.json to render a native card; Parla and Delta Chat run index.html in the webxdc viewer to show the same approval">
+<title>One .xdc pack, two renderers: native in Digues, HTML fallback everywhere else</title>
+<style>
+  .ui { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+</style>
+
+<!-- Left: .xdc archive card (x=16 y=16 w=244 h=280) -->
+<g transform="translate(16, 16)">
+  <rect width="244" height="280" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="16" y="30" class="mono" font-size="13" font-weight="600" fill="#e6edf3">ask-v1.ask.xdc</text>
+  <text x="16" y="48" class="ui" font-size="12" fill="#8b949e">34 KB · 4 files (ZIP)</text>
+
+  <!-- Row 1: native.json -->
+  <rect x="16" y="64" width="212" height="40" rx="8" fill="#231c33" stroke="#a855f7" stroke-width="1.2"/>
+  <text x="26" y="88" class="mono" font-size="12" font-weight="600" fill="#e6edf3">native.json</text>
+  <text x="218" y="88" class="mono" font-size="11" text-anchor="end" fill="#c4b5fd">"type":"ask"</text>
+
+  <!-- Row 2: manifest.toml -->
+  <rect x="16" y="112" width="212" height="36" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+  <text x="26" y="134" class="mono" font-size="12" fill="#8b949e">manifest.toml</text>
+
+  <!-- Row 3: reduce.js -->
+  <rect x="16" y="156" width="212" height="36" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+  <text x="26" y="178" class="mono" font-size="12" fill="#8b949e">reduce.js</text>
+
+  <!-- Row 4: index.html -->
+  <rect x="16" y="200" width="212" height="40" rx="8" fill="#0d1117" stroke="#6e7681" stroke-width="1.2"/>
+  <text x="26" y="224" class="mono" font-size="12" font-weight="600" fill="#e6edf3">index.html</text>
+  <text x="218" y="224" class="ui" font-size="11" text-anchor="end" fill="#8b949e">fallback</text>
+
+  <text x="16" y="264" class="ui" font-size="11.5" fill="#8b949e">Sent once, updated in place</text>
+</g>
+
+<!-- Connectors: left x=260 -> right x=304 -->
+<line x1="260" y1="100" x2="296" y2="100" stroke="#a855f7" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="302,100 294,95.5 294,104.5" fill="#a855f7"/>
+
+<line x1="260" y1="236" x2="296" y2="236" stroke="#6e7681" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="302,236 294,231.5 294,240.5" fill="#6e7681"/>
+
+<!-- Right Top: Native card in Digues (x=304 y=16 w=500 h=132) -->
+<g transform="translate(304, 16)">
+  <rect width="500" height="132" rx="12" fill="#161b22" stroke="#a855f7" stroke-width="1.3"/>
+  <text x="16" y="32" class="ui" font-size="14" font-weight="600" fill="#e6edf3">Digues</text>
+  <text x="16" y="52" class="ui" font-size="12.5" fill="#8b949e">Reads native.json and</text>
+  <text x="16" y="69" class="ui" font-size="12.5" fill="#8b949e">draws a native card</text>
+  <text x="16" y="86" class="ui" font-size="12.5" fill="#8b949e">inline in the chat</text>
+  <text x="16" y="114" class="mono" font-size="11" fill="#c4b5fd">native Swift UI</text>
+
+  <!-- Mini native approval card -->
+  <g transform="translate(182, 16)">
+    <rect width="302" height="100" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+    <text x="14" y="24" class="ui" font-size="13" font-weight="600" fill="#e6edf3">Send email</text>
+    <text x="14" y="42" class="ui" font-size="12" fill="#8b949e">Send reply to ana@example.org?</text>
+    <rect x="14" y="56" width="132" height="30" rx="7" fill="#7c3aed"/>
+    <text x="80" y="75.5" class="ui" font-size="12.5" font-weight="600" text-anchor="middle" fill="#ffffff">Send it</text>
+    <rect x="154" y="56" width="134" height="30" rx="7" fill="#161b22" stroke="#5c272c" stroke-width="1"/>
+    <text x="221" y="75.5" class="ui" font-size="12.5" font-weight="500" text-anchor="middle" fill="#f85149">Don't send</text>
+  </g>
+</g>
+
+<!-- Right Bottom: HTML fallback in Parla & Delta Chat (x=304 y=164 w=500 h=132) -->
+<g transform="translate(304, 164)">
+  <rect width="500" height="132" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="16" y="32" class="ui" font-size="14" font-weight="600" fill="#e6edf3">Parla &amp; Delta Chat</text>
+  <text x="16" y="52" class="ui" font-size="12.5" fill="#8b949e">Opens index.html and</text>
+  <text x="16" y="69" class="ui" font-size="12.5" fill="#8b949e">reduce.js in the built-in</text>
+  <text x="16" y="86" class="ui" font-size="12.5" fill="#8b949e">webxdc viewer</text>
+  <text x="16" y="114" class="mono" font-size="11" fill="#8b949e">zero-dep HTML fallback</text>
+
+  <!-- Mini webxdc viewer window -->
+  <g transform="translate(182, 16)">
+    <rect width="302" height="100" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+    <rect width="302" height="22" rx="8" fill="#161b22"/>
+    <rect y="14" width="302" height="8" fill="#161b22"/>
+    <line x1="0" y1="22" x2="302" y2="22" stroke="#21262d" stroke-width="1"/>
+    <text x="12" y="15" class="mono" font-size="10.5" fill="#8b949e">webxdc · index.html</text>
+    <text x="14" y="42" class="ui" font-size="12" fill="#e6edf3">Send reply to ana@example.org?</text>
+    <rect x="14" y="56" width="132" height="30" rx="6" fill="#7c3aed"/>
+    <text x="80" y="75.5" class="ui" font-size="12.5" font-weight="600" text-anchor="middle" fill="#ffffff">Send it</text>
+    <rect x="154" y="56" width="134" height="30" rx="6" fill="#161b22" stroke="#5c272c" stroke-width="1"/>
+    <text x="221" y="75.5" class="ui" font-size="12.5" font-weight="500" text-anchor="middle" fill="#f85149">Don't send</text>
+  </g>
+</g>
+</svg>
