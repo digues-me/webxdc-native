@@ -2,13 +2,13 @@
 
 Send interactive [agent-chat-controls](https://github.com/digues-me/agent-chat-controls) over Delta Chat as [webxdc](https://webxdc.org) mini-apps
 
-A bot sends one `.xdc` file. [Digues](https://github.com/digues-me/digues-ios) reads `native.json` and renders the card natively in the conversation. [Parla](https://github.com/trufae/parla) (a GTK Delta Chat client) and Delta Chat open the bundled `index.html`, where you can answer the exact same card
+A bot sends one `.xdc` file. Any client that implements the spec (such as [Digues](https://digues.me) on iOS and macOS, with Android in early alpha) reads `native.json` and renders the card natively. Other Delta Chat clients open the bundled `index.html`, where you can answer the exact same card
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/one-pack-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/one-pack-light.svg">
-    <img src="assets/one-pack-light.svg" width="820" alt="One ask-v1.ask.xdc archive contains native.json, manifest.toml, reduce.js and index.html. Digues reads native.json to render a native card; Parla and Delta Chat run index.html in the webxdc viewer to show the same approval">
+    <img src="assets/one-pack-light.svg" width="820" alt="One ask-v1.ask.xdc archive contains native.json, manifest.toml, reduce.js and index.html. Digues reads native.json to render a native card; other Delta Chat clients run index.html in the webxdc viewer to show the same approval">
   </picture>
 </p>
 
@@ -124,7 +124,7 @@ minai                 a complete personal agent built on them
 - Transport-agnostic specs, schemas and reducers: [agent-chat-controls](https://github.com/digues-me/agent-chat-controls)
 - Connect an existing agent (Claude Code, Codex, Hermes, OpenClaw): [webxdc-native-bridge](https://github.com/digues-me/webxdc-native-bridge)
 - Self-hosted personal agent: [minai](https://github.com/digues-me/minai)
-- Native iOS client: [Digues](https://github.com/digues-me/digues-ios)
+- Native client: [Digues](https://digues.me) (iOS and macOS; Android in early alpha)
 
 ## Repo layout
 
