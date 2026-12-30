@@ -6,7 +6,6 @@ let cachedPresenceXdc: Buffer | null = null;
 let cachedBotConfigXdc: Buffer | null = null;
 let cachedAssistantTaskXdc: Buffer | null = null;
 let cachedSecretXdc: Buffer | null = null;
-let cachedScreenXdc: Buffer | null = null;
 let cachedFormXdc: Buffer | null = null;
 let cachedTerminalXdc: Buffer | null = null;
 
@@ -39,11 +38,6 @@ export function getAssistantTaskXdcBuffer(): Buffer {
 export function getSecretXdcBuffer(): Buffer {
   if (!cachedSecretXdc) cachedSecretXdc = readPack("secret-v1.secret.xdc");
   return cachedSecretXdc;
-}
-
-export function getScreenXdcBuffer(): Buffer {
-  if (!cachedScreenXdc) cachedScreenXdc = readPack("screen-v1.screen.xdc");
-  return cachedScreenXdc;
 }
 
 export function getFormXdcBuffer(): Buffer {

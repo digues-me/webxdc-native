@@ -20,8 +20,6 @@ import {
   type FormSnapshot,
   type FormValues,
   type QuestionCardInput,
-  type ScreenAction,
-  type ScreenSnapshot,
   type SecretSnapshot,
   type TerminalAction,
   type TerminalSnapshot,
@@ -52,13 +50,6 @@ export interface AssistantTaskEnvelope {
 
 export interface SecretEnvelope {
   payload: SecretSnapshot;
-  summary: string;
-  document?: string;
-  notify?: Record<string, string>;
-}
-
-export interface ScreenEnvelope {
-  payload: ScreenSnapshot;
   summary: string;
   document?: string;
   notify?: Record<string, string>;
@@ -523,71 +514,6 @@ export function buildSecretEnvelope(
     envelope.notify = { "*": envelope.summary };
   }
   return envelope;
-}
-
-export function buildScreenEnvelope(
-  snapshot: ScreenSnapshot,
-  opts: { isOpening?: boolean; notify?: boolean } = {},
-): ScreenEnvelope {
-  const label = snapshot.title ?? snapshot.target.label ?? snapshot.reason;
-  let summary: string;
-  if (snapshot.state === "waiting") {
-    summary =
-      snapshot.mode === "control"
-        ? `Paused for you: ${label}`
-        : snapshot.intent === "intervention"
-          ? `Control requested: ${label}`
-          : `Live screen: ${label}`;
-  } else if (snapshot.state === "active") {
-    summary = snapshot.mode === "control" ? `In control: ${label}` : `Watching live: ${label}`;
-  } else if (snapshot.state === "released") {
-    summary = `Session ended: ${label}`;
-  } else if (snapshot.state === "cancelled") {
-    summary = `Session cancelled: ${label}`;
-  } else {
-    summary = `Session expired: ${label}`;
-  }
-
-  const envelope: ScreenEnvelope = {
-    payload: snapshot,
-    summary: sliceCodePoints(summary, 140),
-  };
-  if (snapshot.title !== undefined) {
-    envelope.document = sliceCodePoints(snapshot.title, 80);
-  }
-  const shouldNotify = opts.notify ?? Boolean(opts.isOpening && snapshot.intent === "intervention");
-  if (shouldNotify) {
-    envelope.notify = { "*": envelope.summary };
-  }
-  return envelope;
-}
-
-export function buildScreenActionEnvelope(action: ScreenAction): StatusUpdateEnvelope {
-  let summary: string;
-  switch (action.action) {
-    case "connect":
-      summary = action.mode === "control" ? "Requested control" : "Connected";
-      break;
-    case "requestControl":
-      summary = "Requested control";
-      break;
-    case "returnControl":
-      summary = "Control returned";
-      break;
-    case "disconnect":
-      summary = "Disconnected";
-      break;
-    case "release":
-      summary = "Session ended";
-      break;
-    case "dismiss":
-      summary = "Dismissed";
-      break;
-  }
-  return {
-    payload: { v: 1, ...action },
-    summary,
-  };
 }
 
 export function buildFormEnvelope(

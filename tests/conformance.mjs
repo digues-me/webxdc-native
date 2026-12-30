@@ -8,7 +8,6 @@ import { validateBotAvatarArchive } from "../reference/bot-avatar/v1/parse.js";
 import {
   buildAssistantTaskSnapshot,
   buildOpenSecretSnapshot,
-  buildWaitingScreenSnapshot,
   buildWaitingTerminalSnapshot,
   parseFormSnapshot,
   utf8ByteLength,
@@ -19,18 +18,14 @@ import {
   buildFormActionEnvelope,
   buildFormEnvelope,
   buildOpenQuestionSnapshot,
-  buildScreenActionEnvelope,
-  buildScreenEnvelope,
   buildSecretEnvelope,
   buildStatusUpdateEnvelope,
   buildTerminalActionEnvelope,
   buildTerminalEnvelope,
   checkWorstCaseFormEnvelopeBytes,
-  decodeJpegFrame,
   decodeTerminalInputFrame,
   decodeTerminalOutputFrame,
   encodeControlFrame,
-  encodeJpegFrame,
   encodeTerminalInputFrame,
   encodeTerminalOutputFrame,
   fitBotConfigSnapshot,
@@ -40,7 +35,6 @@ import {
   getBotConfigXdcBuffer,
   getFormXdcBuffer,
   getPresenceXdcBuffer,
-  getScreenXdcBuffer,
   getSecretXdcBuffer,
   getTerminalXdcBuffer,
   REALTIME_MAX_BODY_BYTES,
@@ -83,7 +77,6 @@ for (const expected of [
   { dir: "reference/bot-config/v1", type: "bot-config", version: 1 },
   { dir: "reference/assistant-task/v1", type: "assistant-task", version: 1 },
   { dir: "reference/secret/v1", type: "secret", version: 1 },
-  { dir: "reference/screen/v1", type: "screen", version: 1 },
   { dir: "reference/form/v1", type: "form", version: 1 },
   { dir: "reference/terminal/v1", type: "terminal", version: 1 },
 ]) {
@@ -119,10 +112,6 @@ assert.equal(
   "34e14a528a78b72419852156b7a0c43dca640e1f430f3ea73579a8661c4fbfc6",
 );
 assert.equal(
-  sha256Hex(getScreenXdcBuffer()),
-  "cacaef7b665302e2825ec42c81db85ad741f96f12a7f90b98e5ece7d3e82128f",
-);
-assert.equal(
   sha256Hex(getFormXdcBuffer()),
   "75fc4e2a15f8fd4c02c3f85c3ed947bc62e81b2ac4fbb546a5ef7d68a67ae3db",
 );
@@ -130,7 +119,7 @@ assert.equal(
   sha256Hex(getTerminalXdcBuffer()),
   "091766bd00711f196bdb4691140454432394ff760f9ac3aaa87a96f3707fbde0",
 );
-console.log("PASS  all 8 canonical .xdc pack SHA-256 locks");
+console.log("PASS  all 7 canonical .xdc pack SHA-256 locks");
 
 // 4. Auto-discover and run all WebXDC binding fixtures.
 let passed = 0;
@@ -261,40 +250,7 @@ for (const file of fs.readdirSync(avatarArchiveDir).filter((f) => f.endsWith(".j
   console.log("PASS  secret v1 X25519 + HKDF-SHA256 + ChaCha20-Poly1305 seal/unseal & tamper check");
 }
 
-// 7. Verify screen v1 0x04 JPEG binary framing and 8,192-byte envelope cap.
-{
-  const sid = "0123456789abcdef0123456789abcdef";
-  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
-  const encoded = encodeJpegFrame(sid, 42, fakeJpeg);
-  const decoded = decodeJpegFrame(encoded);
-  assert.ok(decoded);
-  assert.equal(decoded.type, 0x04);
-  assert.equal(decoded.sidHex, sid);
-  assert.equal(decoded.n, 42);
-  assert.deepEqual(Array.from(decoded.body), Array.from(fakeJpeg));
-  assert.throws(() => encodeJpegFrame(sid, 43, new Uint8Array(REALTIME_MAX_BODY_BYTES + 1)));
-
-  const waiting = buildWaitingScreenSnapshot({
-    title: "Sign in to GitHub",
-    reason: "2FA prompt requires manual confirmation",
-    target: { id: "tab-1", kind: "browser-tab", label: "GitHub" },
-    viewport: { width: 1280, height: 800 },
-    taskId: "task-42",
-    expiresAt: 1798395600,
-  });
-  assert.equal(waiting.ok, true);
-  if (waiting.ok) {
-    const env = buildScreenEnvelope(waiting.snapshot, { isOpening: true });
-    assert.ok(utf8ByteLength(env) <= 8192);
-    assert.ok(env.notify?.["*"]);
-  }
-  const actEnv = buildScreenActionEnvelope({ action: "returnControl", sid });
-  assert.ok(utf8ByteLength(actEnv) <= 8192);
-  assert.equal(actEnv.payload.action, "returnControl");
-  console.log("PASS  screen v1 0x04 JPEG binary framing & 8,192-byte envelope cap");
-}
-
-// 8. Verify form v1 worst-case 8,192-byte envelope cap and action envelope.
+// 7. Verify form v1 worst-case 8,192-byte envelope cap and action envelope.
 {
   const open = parseFormSnapshot({
     v: 1,

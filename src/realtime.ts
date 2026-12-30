@@ -7,7 +7,6 @@ export const REALTIME_RECOMMENDED_CHUNK_BYTES = 16_384;
 export const FRAME_TYPE_CONTROL = 0x01;
 export const FRAME_TYPE_TERMINAL_OUT = 0x02;
 export const FRAME_TYPE_TERMINAL_IN = 0x03;
-export const FRAME_TYPE_JPEG = 0x04;
 
 const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
@@ -90,21 +89,6 @@ export function decodeControlFrame(frame: Uint8Array): DecodedControlFrame | nul
   } catch {
     return null;
   }
-}
-
-export function encodeJpegFrame(sidHex: string, seq: number, jpegBytes: Uint8Array): Uint8Array {
-  if (!(jpegBytes instanceof Uint8Array) || jpegBytes.byteLength === 0) {
-    throw new Error("jpegBytes must be a non-empty Uint8Array");
-  }
-  return encodeBinaryFrame(FRAME_TYPE_JPEG, sidHex, seq, jpegBytes);
-}
-
-export function decodeJpegFrame(frame: Uint8Array): DecodedBinaryFrame | null {
-  const decoded = decodeBinaryFrame(frame);
-  if (!decoded || decoded.type !== FRAME_TYPE_JPEG || decoded.body.byteLength === 0) {
-    return null;
-  }
-  return decoded;
 }
 
 export function encodeTerminalOutputFrame(

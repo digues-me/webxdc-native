@@ -54,7 +54,8 @@ Full packaging, validation and framing rules live in [`spec/core.md`](spec/core.
 | `presence` | [`presence-v1.presence.xdc`](packs/presence-v1.presence.xdc) | Realtime frames | Limited `index.html` | [presence v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/presence/v1.md) |
 | `bot-avatar` | Built with [`tools/bot-avatar/`](tools/bot-avatar/README.md) | Asset pack | Static image, also set as profile photo | [bot-avatar v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/bot-avatar/v1.md) |
 | `secret` | [`secret-v1.secret.xdc`](packs/secret-v1.secret.xdc) | Status updates (sealed) | Static notice (native required) | [secret v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/secret/v1.md) |
-| `screen` | [`screen-v1.screen.xdc`](packs/screen-v1.screen.xdc) | Status updates + WebRTC / realtime | Live JPEG viewer + basic control `index.html` | [screen v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/screen/v1.md) ([binding](spec/bindings/webxdc/screen.md)) |
+| `form` | [`form-v1.form.xdc`](packs/form-v1.form.xdc) | Status updates | Interactive `index.html` | [form v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/form/v1.md) |
+| `terminal` | [`terminal-v1.terminal.xdc`](packs/terminal-v1.terminal.xdc) | Status updates + realtime | Metadata fallback `index.html` | [terminal v1](https://github.com/digues-me/agent-chat-controls/blob/main/spec/terminal/v1.md) |
 
 ### Delta Chat messaging cards
 
