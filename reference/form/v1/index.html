@@ -175,13 +175,24 @@
       }
 
       if (window.webxdc && window.webxdc.setUpdateListener) {
+        var TERMINAL = { submitted: 1, cancelled: 1, expired: 1 };
         window.webxdc.setUpdateListener(function (update) {
           var p = update && update.payload;
           if (!p || p.v !== 1) return;
-          if (typeof p.seq === "number" && (!snap || p.seq > snap.seq)) {
-            snap = p;
-            pending = false;
-            render();
+          if (snap && TERMINAL[snap.state]) return;
+          if (typeof p.seq === "number" && (p.state === "open" || TERMINAL[p.state]) && Array.isArray(p.fields)) {
+            if (!snap || p.seq > snap.seq) {
+              snap = p;
+              pending = false;
+              render();
+            }
+            return;
+          }
+          if ((p.action === "submit" || p.action === "dismiss") && snap && snap.state === "open") {
+            if (p.baseSeq === undefined || p.baseSeq === snap.seq) {
+              pending = true;
+              render();
+            }
           }
         }, 0);
       } else {

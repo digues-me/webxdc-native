@@ -50,6 +50,7 @@ Schema: [`schemas/native-manifest.v1.schema.json`](../schemas/native-manifest.v1
 Durable primitive snapshots and actions travel via `send_webxdc_status_update` / `get_webxdc_status_updates`:
 
 - Envelope fields: `{ payload, summary?, document?, notify? }`
+- **Ordering and deduplication**: Delta Chat deduplicates incoming updates by `uid` and assigns each device a local monotonically increasing `serial` cursor based on IMAP arrival order (`get_webxdc_status_updates`). Because `serial` is local, single-authority controls rely on `seq` and terminal-state precedence (not `serial`) for convergence
 - **Byte budget**: the complete serialized JSON passed to `send_webxdc_status_update` MUST fit within **8,192 UTF-8 bytes**
 - For `ask`, senders must verify both the opening snapshot and worst-case terminal echo fit within 8,192 UTF-8 bytes before sending
 - For `bot-config` and `assistant-task`, senders apply the primitive's degradation order so every emitted envelope stays `<= 8,192` UTF-8 bytes
@@ -65,7 +66,7 @@ Delta Chat does not attach a core-verified sender to individual WebXDC status up
   4. `native.json` is valid and matches a supported `(type, version)`
 - Outside those conditions (e.g. group chats without signed updates), v1 clients fall back to the normal WebXDC bubble
 - Bots MUST independently authorize every incoming mutation against an authorized, encrypted 1:1 chat and never infer identity from `sid`, `voter`, `by`, or presence frames
-- Planned v1-compatible extensions: signed updates (`signer_pk` in `native.json` + `sig` on updates) for verified group cards, and sealed X25519 handoff (`secret`)
+- Planned v1-compatible extensions: signed updates (`signer_pk` in `native.json` + `sig` on updates) for bot-authored group cards only (note: `signer_pk` cannot authenticate individual human voters in groups; verified multi-party voting requires upstream Delta Chat core sender attribution)
 
 ## 5. Ephemeral channel: `webxdc_realtime` (Iroh)
 
@@ -93,10 +94,11 @@ Drop unknown types, wrong-direction types, malformed headers, and duplicate or o
 - Both sides send `{"t":"ping"}` (`0x01`) every 5 s while connected (over the WebRTC `input` data channel when WebRTC is active, otherwise over `webxdc_realtime`)
 - If no valid frame arrives for 15 s, or on `disconnect`, the bot transitions `active` back to `waiting`, releases any held keys or pointer buttons, and keeps automation paused until `release`, `dismiss`, or `expiresAt` (so switching to a 2FA app does not abort the session)
 
-### Anchor rules (`presence`)
+### Anchor rules (`presence` and `capabilities`)
 
-- **Realtime anchors do not rotate:** NEVER re-send `.presence.xdc` for additive changes or rebuild its bytes silently, because a new message creates a new Iroh gossip topic and disconnects peers until they receive and join it. Evolve `presence` inside JSON frames (optional fields + `fallback`) while keeping the anchor's `native.json` fixed at `{schema: 1, type: "presence", version: 1}` and its canonical pack bytes frozen
-- **Breaking realtime upgrades (`v1` -> `v2`):** send a separate `version: 2` anchor and dual-bind both topics, sending v1 frames on the old topic and v2 frames on the new one until the peer shows v2 support. Clients that understand v2 bind to v2 and ignore v1 frames from the same peer
+- **Realtime anchors do not rotate:** NEVER re-send `.presence.xdc` for additive changes or rebuild its bytes silently, because a new message creates a new Iroh gossip topic and disconnects peers until they receive and join it. Evolve `presence` and `capabilities` inside `0x01` JSON frames while keeping the anchor's `native.json` fixed at `{schema: 1, type: "presence", version: 1}` and its canonical pack bytes frozen
+- **Capability advertisement (`capabilities` v1):** in **1:1 bot chats only**, a native client may send an ephemeral `0x01` control frame (`{"v":1,"t":"capabilities","controls":{...},"ttlMs":300000}`) over the existing `.presence.xdc` realtime topic when joining the topic and periodically while active. Because each device uses its own `sid`, bots cache advertised capabilities per `(accountId, chatId, sid)` with TTL expiry. Capabilities are strictly advisory (never an authorization boundary) and MUST NOT be broadcast in group chats or to human contacts
+- **Breaking realtime upgrades (`v1` -> `v2`):** send a separate `version: 2` anchor and dual-bind both topics, sending v1 frames on the old topic and v2 frames on the new one until the peer shows v2 support (for example via `capabilities` v1). Clients that understand v2 bind to v2 and ignore v1 frames from the same peer
 - Never combine `bot-avatar` and `presence` into one attachment
 
 ## 6. Asset & legacy binding rules

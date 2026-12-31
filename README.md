@@ -28,7 +28,7 @@ A background task can report a new step and stream live progress updates. If you
 
 - **Status updates** carry questions, answers, settings and task checkpoints. Each complete JSON envelope must fit within 8,192 UTF-8 bytes
 - **Realtime frames** carry live status and progress ticks over `webxdc_realtime` with a 21-byte header + body. Frames can be dropped and are never replayed
-- **Presence anchor:** send `packs/presence-v1.presence.xdc` once per chat and never rebuild or replace its bytes unless the user triggers an explicit sync (changing the file creates a new realtime topic)
+- **Presence anchor:** send `packs/presence-v1.presence.xdc` once per chat and never rebuild or replace its bytes unless the user triggers an explicit sync (changing the file creates a new realtime topic). In 1:1 bot chats, native clients also send an advisory `capabilities` v1 `0x01` frame on this same topic so bots can detect support for native-only controls such as `secret` v1
 
 ## Trust
 
@@ -73,7 +73,7 @@ These cards are specific to Delta Chat and webxdc clients and live directly in t
 | `poll` | Shipped | Legacy `source_code_url` (`native.json` planned) | [`spec/types/poll/v1.md`](spec/types/poll/v1.md) |
 | `sticker-pack` | Shipped | Legacy `*.stickers.xdc` (`native.json` planned) | [`spec/types/sticker-pack/v1.md`](spec/types/sticker-pack/v1.md) |
 | `sticker-catalog` | Shipped | Legacy `*.catalog.xdc` (`native.json` planned) | [`spec/types/sticker-catalog/v1.md`](spec/types/sticker-catalog/v1.md) |
-| `html` | Proposal | Sandboxed `card.html` snapshot | [`spec/types/html/v1.md`](spec/types/html/v1.md) |
+| `html` | Shipped | `native.json` (`type: "html"`, `aspectRatio`) + `card.html` | [`spec/types/html/v1.md`](spec/types/html/v1.md) |
 
 ## TypeScript SDK
 
@@ -82,8 +82,8 @@ Requires Node.js 22.18 or later
 ```json
 {
   "dependencies": {
-    "agent-chat-controls": "github:digues-me/agent-chat-controls#v0.4.0",
-    "webxdc-native": "github:digues-me/webxdc-native#v0.4.0"
+    "agent-chat-controls": "github:digues-me/agent-chat-controls#v0.6.0",
+    "webxdc-native": "github:digues-me/webxdc-native#v0.6.0"
   }
 }
 ```
@@ -109,9 +109,10 @@ const update = buildStatusUpdateEnvelope(card.snapshot, { isOpening: true });
 // Attach `pack` as a webxdc message, then send `update` via send_webxdc_status_update
 ```
 
-- **Packs:** `getAskXdcBuffer`, `getAssistantTaskXdcBuffer`, `getBotConfigXdcBuffer`, `getPresenceXdcBuffer`
-- **Envelopes:** `buildStatusUpdateEnvelope`, `checkWorstCaseAskEnvelopeBytes`, `fitBotConfigSnapshot`, `fitAssistantTaskEnvelope`
-- **Realtime:** `encodeControlFrame`, `decodeControlFrame`, `reducePresenceFrames`
+- **Packs:** `getAskXdcBuffer`, `getAssistantTaskXdcBuffer`, `getBotConfigXdcBuffer`, `getPresenceXdcBuffer`, `getSecretXdcBuffer`, `getFormXdcBuffer`
+- **Envelopes:** `buildStatusUpdateEnvelope`, `checkWorstCaseAskEnvelopeBytes`, `fitBotConfigSnapshot`, `fitAssistantTaskEnvelope`, `buildSecretEnvelope`, `buildFormEnvelope`
+- **Realtime:** `encodeControlFrame`, `decodeControlFrame`, `reducePresenceFrames`, `encodeCapabilitiesFrame`, `decodeCapabilitiesFrame`, `reduceCapabilitiesFrames`
+- **HTML cards:** `parseHtmlManifest`, `validateHtmlArchiveEntries`, `extractHtmlSpokenText`
 - **Avatars:** `validateBotAvatarXdcFile`, plus the pack builder in [`tools/bot-avatar/`](tools/bot-avatar/README.md)
 
 ## How the repos fit

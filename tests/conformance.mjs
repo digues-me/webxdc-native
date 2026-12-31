@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { validateSchema } from "./json-schema.mjs";
 import { validateBotAvatarArchive } from "../reference/bot-avatar/v1/parse.js";
 import {
   buildAssistantTaskSnapshot,
   buildOpenSecretSnapshot,
+  mergeActiveDeviceCapabilities,
   parseFormSnapshot,
   utf8ByteLength,
 } from "agent-chat-controls";
@@ -20,7 +22,9 @@ import {
   buildSecretEnvelope,
   buildStatusUpdateEnvelope,
   checkWorstCaseFormEnvelopeBytes,
+  encodeCapabilitiesFrame,
   encodeControlFrame,
+  extractHtmlSpokenText,
   fitBotConfigSnapshot,
   generateSecretHandoffKeyPair,
   getAskXdcBuffer,
@@ -29,9 +33,12 @@ import {
   getFormXdcBuffer,
   getPresenceXdcBuffer,
   getSecretXdcBuffer,
+  parseHtmlManifest,
+  reduceCapabilitiesFrames,
   reducePresenceFrames,
   sealSecretValues,
   unsealSecretValues,
+  validateHtmlArchiveEntries,
 } from "../dist-ts/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,8 +60,12 @@ for (const file of fs.readdirSync(path.join(root, "schemas"))) {
   schemas.set(file, JSON.parse(fs.readFileSync(path.join(root, "schemas", file), "utf8")));
 }
 const manifestSchema = schemas.get("native-manifest.v1.schema.json");
+const htmlManifestSchema = schemas.get("html.v1.manifest.schema.json");
 const presenceSchema = JSON.parse(
   fs.readFileSync(path.join(primitivesRoot, "schemas/presence.v1.schema.json"), "utf8"),
+);
+const capabilitiesSchema = JSON.parse(
+  fs.readFileSync(path.join(primitivesRoot, "schemas/capabilities.v1.schema.json"), "utf8"),
 );
 const avatarSchema = JSON.parse(
   fs.readFileSync(path.join(primitivesRoot, "schemas/bot-avatar.v1.schema.json"), "utf8"),
@@ -103,7 +114,7 @@ assert.equal(
 );
 assert.equal(
   sha256Hex(getFormXdcBuffer()),
-  "75fc4e2a15f8fd4c02c3f85c3ed947bc62e81b2ac4fbb546a5ef7d68a67ae3db",
+  "2b46c4d4f60c7935b0fbe78f384bd05248a0cc505c24e37dc90ca140efb6ad8e",
 );
 console.log("PASS  all 6 canonical .xdc pack SHA-256 locks");
 
@@ -119,6 +130,17 @@ for (const file of topFiles) {
     }
     const encoded = f.frames.map((fr) => encodeControlFrame(fr.sid, fr.n, fr.payload));
     assert.deepEqual(reducePresenceFrames(encoded, f.opts), f.expected);
+  } else if (file === "capabilities-binary-frame.json") {
+    for (let i = 0; i < f.frames.length; i += 1) {
+      assertMatchesSchema(capabilitiesSchema, f.frames[i].payload, `fixtures/${file} frames[${i}]`);
+    }
+    const encoded = f.frames.map((fr) => ({
+      frame: encodeCapabilitiesFrame(fr.sid, fr.n, fr.payload),
+      receivedAtMs: fr.receivedAtMs,
+    }));
+    const entries = reduceCapabilitiesFrames(encoded);
+    const merged = mergeActiveDeviceCapabilities(entries.values(), f.atMs);
+    assert.deepEqual(merged, f.expectedMerged);
   } else if (file === "native-manifests.json") {
     for (let i = 0; i < f.valid.length; i += 1) {
       assertMatchesSchema(manifestSchema, f.valid[i], `fixtures/${file} valid[${i}]`);
@@ -147,6 +169,38 @@ for (const file of fs.readdirSync(avatarArchiveDir).filter((f) => f.endsWith(".j
     assert.fail(`Unknown bot-avatar archive fixture shape: ${file}`);
   }
   console.log(`PASS  fixtures/bot-avatar-archive/${file}: ${f.name}`);
+  passed += 1;
+}
+
+const htmlFixturesDir = path.join(fixturesDir, "html/v1");
+for (const file of fs.readdirSync(htmlFixturesDir).filter((f) => f.endsWith(".json")).sort()) {
+  const f = JSON.parse(fs.readFileSync(path.join(htmlFixturesDir, file), "utf8"));
+  if (file === "manifest-and-archive.json") {
+    for (let i = 0; i < f.validManifests.length; i += 1) {
+      const c = f.validManifests[i];
+      assertMatchesSchema(htmlManifestSchema, c.manifest, `fixtures/html/v1/${file} validManifests[${i}]`);
+      assert.deepEqual(parseHtmlManifest(c.manifest), c.expected);
+    }
+    for (const bad of f.invalidManifests) {
+      assert.equal(parseHtmlManifest(bad), null, `Expected html manifest rejection: ${JSON.stringify(bad)}`);
+    }
+    for (const good of f.validArchives) {
+      const res = validateHtmlArchiveEntries(good.entries);
+      assert.equal(res.ok, true, `Expected valid html archive: ${good.name}`);
+      assert.equal(res.totalUncompressedBytes, good.expectedTotal);
+    }
+    for (const bad of f.invalidArchives) {
+      const res = validateHtmlArchiveEntries(bad.entries);
+      assert.equal(res.ok, false, `Expected html archive rejection: ${bad.reason}`);
+    }
+  } else if (file === "spoken-text.json") {
+    for (const c of f.cases) {
+      assert.equal(extractHtmlSpokenText(c.html), c.expected, `Spoken text mismatch: ${c.name}`);
+    }
+  } else {
+    assert.fail(`Unhandled html v1 fixture: ${file}`);
+  }
+  console.log(`PASS  fixtures/html/v1/${file}: ${f.name}`);
   passed += 1;
 }
 
@@ -260,6 +314,61 @@ for (const file of fs.readdirSync(avatarArchiveDir).filter((f) => f.endsWith(".j
   assert.ok(utf8ByteLength(actEnv) <= 8192);
   assert.equal(actEnv.payload.action, "submit");
   console.log("PASS  form v1 worst-case 8,192-byte envelope cap");
+}
+
+// 8. Verify form v1 HTML fallback parity against agent-chat-controls fixtures.
+{
+  const html = fs.readFileSync(path.join(root, "reference/form/v1/index.html"), "utf8");
+  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, "form v1 index.html must contain an inline script");
+  const scriptBody = scriptMatch[1];
+
+  function runFormFallback(updates) {
+    let listener = null;
+    const appEl = { innerHTML: "" };
+    const dismissEl = { onclick: null };
+    const formEl = { onsubmit: null, elements: {} };
+    const sandbox = {
+      document: {
+        getElementById(id) {
+          if (id === "app") return appEl;
+          if (id === "dismiss") return dismissEl;
+          if (id === "f") return formEl;
+          return null;
+        },
+      },
+      window: {
+        webxdc: {
+          setUpdateListener(cb) {
+            listener = cb;
+          },
+          sendUpdate() {},
+        },
+      },
+    };
+    vm.runInNewContext(scriptBody, sandbox);
+    assert.ok(listener, "form v1 fallback did not register webxdc update listener");
+    for (const u of updates) listener(u);
+    return appEl.innerHTML;
+  }
+
+  const dismissFixture = JSON.parse(
+    fs.readFileSync(path.join(primitivesRoot, "fixtures/form/v1/dismiss-terminal.json"), "utf8"),
+  );
+  const dismissHtml = runFormFallback(dismissFixture.updates);
+  assert.match(dismissHtml, /Status:<\/strong>\s*cancelled/);
+  assert.doesNotMatch(dismissHtml, /<form id="f">/);
+
+  const submitFixture = JSON.parse(
+    fs.readFileSync(path.join(primitivesRoot, "fixtures/form/v1/submit-and-echo.json"), "utf8"),
+  );
+  const pendingHtml = runFormFallback(submitFixture.updates.slice(0, 2));
+  assert.match(pendingHtml, /id="dismiss" disabled/);
+  assert.match(pendingHtml, /type="submit" class="primary" disabled/);
+
+  const submittedHtml = runFormFallback(submitFixture.updates);
+  assert.match(submittedHtml, /Status:<\/strong>\s*submitted/);
+  console.log("PASS  form v1 HTML fallback parity (terminal precedence & pending replay)");
 }
 
 console.log(`\nAll ${passed} WebXDC binding fixtures passed.`);

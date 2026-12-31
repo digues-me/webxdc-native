@@ -1,4 +1,12 @@
-import { parsePresenceEvent, type ParsePresenceOptions, type PresenceEvent } from "agent-chat-controls";
+import {
+  CAPABILITIES_DEFAULT_TTL_MS,
+  parseCapabilitiesEvent,
+  parsePresenceEvent,
+  type CapabilitiesEvent,
+  type DeviceCapabilityEntry,
+  type ParsePresenceOptions,
+  type PresenceEvent,
+} from "agent-chat-controls";
 
 export const REALTIME_HEADER_BYTES = 21;
 export const REALTIME_MAX_BYTES = 128_000;
@@ -108,4 +116,50 @@ export function reducePresenceFrames(
   }
 
   return latest;
+}
+
+export function encodeCapabilitiesFrame(
+  sidHex: string,
+  seq: number,
+  event: CapabilitiesEvent,
+): Uint8Array {
+  return encodeControlFrame(sidHex, seq, event);
+}
+
+export interface DecodedCapabilitiesFrame {
+  readonly sidHex: string;
+  readonly n: number;
+  readonly event: CapabilitiesEvent;
+}
+
+export function decodeCapabilitiesFrame(frame: Uint8Array): DecodedCapabilitiesFrame | null {
+  const decoded = decodeControlFrame(frame);
+  if (!decoded) return null;
+  const event = parseCapabilitiesEvent(decoded.payload);
+  if (!event) return null;
+  return { sidHex: decoded.sidHex, n: decoded.n, event };
+}
+
+export function reduceCapabilitiesFrames(
+  frames: readonly { frame: Uint8Array; receivedAtMs: number }[],
+): Map<string, DeviceCapabilityEntry> {
+  const lastSeqBySid = new Map<string, number>();
+  const entries = new Map<string, DeviceCapabilityEntry>();
+
+  for (const item of frames) {
+    const decoded = decodeCapabilitiesFrame(item.frame);
+    if (!decoded) continue;
+    const prev = lastSeqBySid.get(decoded.sidHex);
+    if (prev !== undefined && decoded.n <= prev) continue;
+    lastSeqBySid.set(decoded.sidHex, decoded.n);
+    const ttlMs = decoded.event.ttlMs ?? CAPABILITIES_DEFAULT_TTL_MS;
+    entries.set(decoded.sidHex, {
+      deviceId: decoded.sidHex,
+      controls: decoded.event.controls,
+      receivedAtMs: item.receivedAtMs,
+      expiresAtMs: item.receivedAtMs + ttlMs,
+    });
+  }
+
+  return entries;
 }

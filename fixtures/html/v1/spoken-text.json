@@ -1,0 +1,15 @@
+{
+  "name": "html v1 deterministic spoken-text extraction",
+  "cases": [
+    {
+      "name": "skips head/script/style/hidden/aria-hidden/display:none and includes img alt and svg title",
+      "html": "<!doctype html><html><head><title>Ignored head title</title><style>.x{color:red}</style></head><body><h1>Invoice #42</h1><p>Total: <strong>12.50 EUR</strong></p><p hidden>Secret hidden</p><div aria-hidden=\"true\">Decorative badge</div><span style=\"color:red; display: none\">CSS hidden</span><script>alert(1)</script><img src=\"logo.png\" alt=\"Acme Corp\"><svg><title>Monthly trend up 14%</title><text>SVG axis noise</text></svg><noscript>No JS</noscript></body></html>",
+      "expected": "Invoice #42\nTotal: 12.50 EUR\nAcme Corp\nMonthly trend up 14%"
+    },
+    {
+      "name": "decodes entities and strips bidi control marks",
+      "html": "<article><p>A &amp; B \u202e&lt;ok&gt;</p><p>Line 2</p></article>",
+      "expected": "A & B <ok>\nLine 2"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "name": "capabilities v1 binary realtime frame ordering and expiry",
+  "frames": [
+    {
+      "sid": "11111111111111111111111111111111",
+      "n": 0,
+      "receivedAtMs": 1000,
+      "payload": {
+        "v": 1,
+        "t": "capabilities",
+        "controls": { "ask": [1], "secret": [1], "form": [1], "html": [1] },
+        "ttlMs": 300000
+      }
+    },
+    {
+      "sid": "11111111111111111111111111111111",
+      "n": 0,
+      "receivedAtMs": 2000,
+      "payload": {
+        "v": 1,
+        "t": "capabilities",
+        "controls": { "ask": [1] },
+        "ttlMs": 300000
+      }
+    },
+    {
+      "sid": "22222222222222222222222222222222",
+      "n": 1,
+      "receivedAtMs": 1000,
+      "payload": {
+        "v": 1,
+        "t": "capabilities",
+        "controls": { "ask": [1], "bot-config": [1] },
+        "ttlMs": 60000
+      }
+    }
+  ],
+  "atMs": 100000,
+  "expectedMerged": {
+    "ask": [1],
+    "secret": [1],
+    "form": [1],
+    "html": [1]
+  }
+}
