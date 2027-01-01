@@ -11,3 +11,4 @@
 ## Verification
 - Always run `npm run typecheck && npm run build && npm test`.
 - Never silently rebuild `packs/presence-v1.presence.xdc`: changing its bytes rotates Iroh gossip topics on live chats.
+- **Transport rule for bots/bridges:** whenever a card type requires an opening status update (`seq: 1`), bots and bridges MUST bundle the opening update into the `.xdc` message using the Delta Chat draft flow (`miscSetDraft` -> `getDraft` -> `sendWebxdcStatusUpdate` -> `miscSendDraft`, serialized per `chatId`) rather than `sendMsg` + `sendWebxdcStatusUpdate`, so clients receive the `.xdc` and `seq: 1` in a single email without flashing the raw attachment.
