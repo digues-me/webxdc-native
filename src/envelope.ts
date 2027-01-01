@@ -60,15 +60,24 @@ export interface FormEnvelope {
   notify?: Record<string, string>;
 }
 
+function firstNonEmptyLine(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  for (const line of raw.split(/\r?\n/)) {
+    const cleaned = line.replace(/[ \t\f\v]+/g, " ").trim();
+    if (cleaned.length > 0) return cleaned;
+  }
+  return undefined;
+}
+
 export function buildStatusUpdateEnvelope(
   snapshot: AskSnapshot,
   opts: { isOpening: boolean },
 ): StatusUpdateEnvelope {
   const isBatch = Array.isArray(snapshot.questions);
   const firstPrompt = isBatch
-    ? snapshot.questions?.[0]?.prompt.split("\n")[0] ?? "Questions"
-    : snapshot.prompt?.split("\n")[0] ?? "Prompt";
-  const label = snapshot.title ?? firstPrompt;
+    ? firstNonEmptyLine(snapshot.questions?.[0]?.prompt) ?? "Questions"
+    : firstNonEmptyLine(snapshot.prompt) ?? "Prompt";
+  const label = firstNonEmptyLine(snapshot.title) ?? firstPrompt;
 
   let summary: string;
   if (snapshot.state === "open") {
@@ -99,10 +108,8 @@ export function buildStatusUpdateEnvelope(
   const envelope: StatusUpdateEnvelope = {
     payload: snapshotToWirePayload(snapshot),
     summary: sliceCodePoints(summary, 140),
+    document: sliceCodePoints(label, 80),
   };
-  if (snapshot.title !== undefined) {
-    envelope.document = sliceCodePoints(snapshot.title, 80);
-  }
   if (opts.isOpening) {
     envelope.notify = { "*": envelope.summary };
   }
@@ -482,7 +489,7 @@ export function buildSecretEnvelope(
   snapshot: SecretSnapshot,
   opts: { isOpening: boolean },
 ): SecretEnvelope {
-  const label = snapshot.title ?? snapshot.prompt.split("\n")[0] ?? "Secret";
+  const label = firstNonEmptyLine(snapshot.title) ?? firstNonEmptyLine(snapshot.prompt) ?? "Secret";
   let summary: string;
   if (snapshot.state === "open") {
     summary = `Secret requested: ${label}`;
@@ -497,10 +504,8 @@ export function buildSecretEnvelope(
   const envelope: SecretEnvelope = {
     payload: snapshot,
     summary: sliceCodePoints(summary, 140),
+    document: sliceCodePoints(label, 80),
   };
-  if (snapshot.title !== undefined) {
-    envelope.document = sliceCodePoints(snapshot.title, 80);
-  }
   if (opts.isOpening) {
     envelope.notify = { "*": envelope.summary };
   }
@@ -511,7 +516,7 @@ export function buildFormEnvelope(
   snapshot: FormSnapshot,
   opts: { isOpening?: boolean; notify?: boolean } = {},
 ): FormEnvelope {
-  const label = snapshot.title ?? snapshot.prompt?.split("\n")[0] ?? "Form";
+  const label = firstNonEmptyLine(snapshot.title) ?? firstNonEmptyLine(snapshot.prompt) ?? "Form";
   let summary: string;
   if (snapshot.state === "open") {
     summary = snapshot.error ? `${label}: ${snapshot.error}` : label;
@@ -526,10 +531,8 @@ export function buildFormEnvelope(
   const envelope: FormEnvelope = {
     payload: snapshot,
     summary: sliceCodePoints(summary, 140),
+    document: sliceCodePoints(label, 80),
   };
-  if (snapshot.title !== undefined) {
-    envelope.document = sliceCodePoints(snapshot.title, 80);
-  }
   const shouldNotify = opts.notify ?? Boolean(opts.isOpening);
   if (shouldNotify) {
     envelope.notify = { "*": envelope.summary };

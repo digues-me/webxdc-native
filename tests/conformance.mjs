@@ -22,6 +22,7 @@ import {
   buildSecretEnvelope,
   buildStatusUpdateEnvelope,
   checkWorstCaseFormEnvelopeBytes,
+  deriveHtmlManifestName,
   encodeCapabilitiesFrame,
   encodeControlFrame,
   extractHtmlSpokenText,
@@ -369,6 +370,71 @@ for (const file of fs.readdirSync(htmlFixturesDir).filter((f) => f.endsWith(".js
   const submittedHtml = runFormFallback(submitFixture.updates);
   assert.match(submittedHtml, /Status:<\/strong>\s*submitted/);
   console.log("PASS  form v1 HTML fallback parity (terminal precedence & pending replay)");
+}
+
+// 9. Verify document fallback on untitled ask/secret/form envelopes and HTML manifest name derivation.
+{
+  const untitledAsk = buildStatusUpdateEnvelope(
+    {
+      v: 1,
+      seq: 1,
+      kind: "question",
+      state: "open",
+      title: "   \n  ",
+      prompt: "\r\n  Deploy   to production?\r\nSecond line ignored",
+      selection: "single",
+      options: [{ id: "yes", label: "Yes" }],
+    },
+    { isOpening: true },
+  );
+  assert.equal(untitledAsk.document, "Deploy to production?");
+
+  const batchAsk = buildStatusUpdateEnvelope(
+    {
+      v: 1,
+      seq: 1,
+      kind: "question",
+      state: "open",
+      questions: [
+        { id: "q1", prompt: "First batch question\nDetails", selection: "single", options: [{ id: "a", label: "A" }] },
+        { id: "q2", prompt: "Second question", selection: "single", options: [{ id: "b", label: "B" }] },
+      ],
+    },
+    { isOpening: true },
+  );
+  assert.equal(batchAsk.document, "First batch question");
+
+  const untitledSecret = buildSecretEnvelope(
+    {
+      v: 1,
+      seq: 1,
+      state: "open",
+      prompt: "\nAPI key for CI\nKeep it safe",
+      secretKey: "ci_key",
+      target: "env",
+      pubKey: "A".repeat(44),
+    },
+    { isOpening: true },
+  );
+  assert.equal(untitledSecret.document, "API key for CI");
+
+  const untitledForm = buildFormEnvelope(
+    {
+      v: 1,
+      seq: 1,
+      state: "open",
+      prompt: "\r\nRelease checklist\nMore details",
+      fields: [{ id: "tag", kind: "text", label: "Tag", maxLength: 64 }],
+    },
+    { isOpening: true },
+  );
+  assert.equal(untitledForm.document, "Release checklist");
+
+  assert.equal(deriveHtmlManifestName("<h1>Weather</h1><p>22C</p>"), "Weather");
+  assert.equal(deriveHtmlManifestName("<h1>Weather</h1>", "Daily Forecast\nBarcelona"), "Daily Forecast Barcelona");
+  assert.equal(deriveHtmlManifestName("<svg></svg>"), "Card");
+  assert.equal(Array.from(deriveHtmlManifestName("", "😀".repeat(100))).length, 80);
+  console.log("PASS  envelope document fallbacks & html manifest name");
 }
 
 console.log(`\nAll ${passed} WebXDC binding fixtures passed.`);

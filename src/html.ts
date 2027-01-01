@@ -263,3 +263,23 @@ export function extractHtmlSpokenText(html: string): string {
   const sanitized = sanitizeMultiline(normalizedLines, Number.MAX_SAFE_INTEGER, 0) ?? "";
   return truncateCodePoints(sanitized, HTML_CARD_MAX_SPOKEN_CODE_POINTS);
 }
+
+/**
+ * Derives a concise, descriptive plain-text title for an `html` v1 card's `manifest.toml` `name`
+ * so clients and chat-list summaries have a meaningful title without parsing the archive body.
+ * Callers writing `manifest.toml` must TOML-escape quotes and backslashes.
+ */
+export function deriveHtmlManifestName(html: string, explicitTitle?: string): string {
+  const fromExplicit = explicitTitle?.replace(/[\r\n]+/g, " ").replace(/[ \t\f\v]+/g, " ").trim();
+  if (fromExplicit) {
+    return sliceCodePoints(fromExplicit, 80);
+  }
+  const firstLine = extractHtmlSpokenText(html)
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (firstLine) {
+    return sliceCodePoints(firstLine, 80);
+  }
+  return "Card";
+}
