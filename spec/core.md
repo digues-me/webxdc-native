@@ -60,12 +60,16 @@ Durable primitive snapshots and actions travel via `send_webxdc_status_update` /
 Delta Chat does not attach a core-verified sender to individual WebXDC status updates or realtime frames:
 
 - For **single-authority bot** primitives, clients MUST render natively only when all four checks pass:
-  1. The message is incoming (not sent by the local user)
-  2. The chat is a 1:1 chat
+  1. The message is incoming (not sent by the local user) and its actual sender is the bot contact
+  2. The chat is either:
+     - a 1:1 (`Single`) chat, or
+     - a strictly 2-member private group (`Group`) containing only the local user (`self`) and 1 bot (`isBot == true`), accepted and encrypted, with zero other members
   3. The peer contact is a bot (`isBot == true`)
   4. `native.json` is valid and matches a supported `(type, version)`
-- Outside those conditions (e.g. group chats without signed updates), v1 clients fall back to the normal WebXDC bubble
-- Bots MUST independently authorize every incoming mutation against an authorized, encrypted 1:1 chat and never infer identity from `sid`, `voter`, `by`, or presence frames
+- **Irreversible downgrade on 3rd member**: if a 3rd member ever joins a 2-member private bot group, both client and bot MUST immediately revoke single-authority trust, suspend pending bot operations/presence, and fall back to ordinary group presentation. Clients MUST NOT automatically restore single-authority trust or subbot presentation if membership later shrinks back to 2 (former members may still hold historical updates and realtime anchors)
+- **Explicit subbot presentation**: a 2-member private bot group enters subbot presentation mode (hiding group chrome, sender prefixes, and group actions while attributing the parent bot in chat info) only when the bot explicitly signals it in that chat via a per-chat `bot-avatar` v1 pack or an optional `"subbot": true` field on `bot-config` snapshots. Clients cache the verified per-chat association per `(accountId, chatId)` so the first frame renders without layout shift
+- Outside those conditions (e.g. multi-human group chats without signed updates), v1 clients fall back to the normal WebXDC bubble
+- Bots MUST independently authorize every incoming mutation against an authorized, encrypted 1:1 chat or strictly 2-member single-owner private group, and never infer identity from `sid`, `voter`, `by`, or presence frames
 - Planned v1-compatible extensions: signed updates (`signer_pk` in `native.json` + `sig` on updates) for bot-authored group cards only (note: `signer_pk` cannot authenticate individual human voters in groups; verified multi-party voting requires upstream Delta Chat core sender attribution)
 
 ## 5. Ephemeral channel: `webxdc_realtime` (Iroh)
@@ -103,7 +107,7 @@ Drop unknown types, wrong-direction types, malformed headers, and duplicate or o
 
 ## 6. Asset & legacy binding rules
 
-- **`bot-avatar`**: archive decompression limits, zip-slip path checks, uncompressed video storage, and syncing Delta Chat's `selfavatar` from `flat` (falling back to `poster`) are WebXDC/Delta Chat binding rules
+- **`bot-avatar`**: archive decompression limits, zip-slip path checks, uncompressed video storage, and syncing Delta Chat's profile photo from `flat` (falling back to `poster`) are WebXDC/Delta Chat binding rules. In a 1:1 DM, the bot syncs account-wide `selfavatar`; in a 2-member private subbot group, the bot MUST sync only that group's chat profile image (`setChatProfileImage`) and MUST NOT overwrite the bot account's global `selfavatar` or global cached pack
 - **Legacy detection (binding-only)**:
   - `poll` v1: legacy detection via `source_code_url` until `native.json` is adopted
   - `sticker-pack`: legacy `*.stickers.xdc` + valid `stickers.json`
