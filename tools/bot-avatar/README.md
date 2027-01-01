@@ -1,8 +1,16 @@
 # `bot-avatar` Builder (`webxdc-native`)
 
-Model-agnostic builder for transparent animated `.avatar.xdc` packs (`webxdc-native` `bot-avatar` v1).
+Two workflows for transparent animated `.avatar.xdc` packs (`webxdc-native` `bot-avatar` v1):
 
-## Recommended workflow: Bold 2D Comic + Animated WebP (`< 1 MB`)
+1. **Procedural minimalist companions (`generate-bot-avatar.py`)** — deterministic geometric 2.5D/3D bodies + 3D-projected capsule eyes in 3 modes (`--mode webp`, `--mode lottie` `.tgs` 60 fps, `--mode static` 512px PNGs). Zero GPU/API cost, zero matting artifacts:
+   ```sh
+   uv run tools/bot-avatar/generate-bot-avatar.py --preset grok-blue --shape orb --mode webp --rev 1 --out ./bot.avatar.xdc
+   uv run tools/bot-avatar/generate-bot-avatar.py --preset emerald --shape squircle --mode lottie --rev 1 --out ./bot-lottie.avatar.xdc
+   uv run tools/bot-avatar/generate-bot-avatar.py --preset violet --shape pill --mode static --out ./bot-static
+   ```
+2. **Illustrated / video-model packs (`build-bot-avatar.py`)** — model-agnostic builder for video-generated characters.
+
+## Video-model workflow: Bold 2D Comic + Animated WebP (`< 1 MB`)
 
 This is the fastest, cheapest, and cleanest default path: **~950 KB total** for 6 full 4-second states (single format across iOS, macOS, Android, and Web — no `AVPlayer`, no dual `.mov`/`.webm` codecs, zero Dark Mode halos).
 
