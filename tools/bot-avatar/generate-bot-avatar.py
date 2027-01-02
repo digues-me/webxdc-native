@@ -6,14 +6,15 @@
 """
 Procedural minimalist animated bot-avatar generator (webxdc-native bot-avatar v1).
 
-Generates expressive geometric companion avatars with 3D-projected capsule eyes in three modes:
-  - webp:   2.5D/3D studio-shaded animated WebP pack (.avatar.xdc, < 500 KB, 24 frames/state)
-  - lottie: 60 fps vector Lottie .tgs pack (.avatar.xdc, ~20-35 KB total, ThorVG-native)
+Generates expressive flat-geometric companion avatars (including animal rigs) in three modes:
+  - lottie: 60 fps vector Lottie .tgs pack (.avatar.xdc, ~45-70 KB total, ThorVG-native) [default]
+  - webp:   animated WebP fallback pack (.avatar.xdc, 15-25 fps, for raster/illustrated art)
   - static: high-resolution 512x512 transparent poster.png + flat.png (no .avatar.xdc)
 
 Usage:
-  uv run tools/bot-avatar/generate-bot-avatar.py --preset grok-blue --shape orb --mode webp --out ./bot.avatar.xdc
-  uv run tools/bot-avatar/generate-bot-avatar.py --color "#10B981" --shape squircle --mode lottie --out ./bot.avatar.xdc
+  uv run tools/bot-avatar/generate-bot-avatar.py --shape wolf --color "#7C8492" --out ./wolf.avatar.xdc
+  uv run tools/bot-avatar/generate-bot-avatar.py --shape goat --color "#6B7B8C" --out ./goat.avatar.xdc
+  uv run tools/bot-avatar/generate-bot-avatar.py --preset grok-blue --shape orb --mode lottie --out ./bot.avatar.xdc
   uv run tools/bot-avatar/generate-bot-avatar.py --preset violet --shape pill --mode static --out ./bot-static
 """
 
@@ -559,16 +560,20 @@ def _make_vector_eye_poly(
     return _xform_pts(pts, rot_deg=rot_deg, piv=(cx, cy))
 
 
-_WOLF_EARS = [
+_ANIMAL_SHAPES = ("wolf", "fox", "rabbit", "goat")
+_ANIMAL_SCALE = 0.85
+
+# Raw (points, corner_radius) specs shared identically between Pillow rasterizer and 60 fps Lottie rigs
+_WOLF_EARS_SPEC = [
     (
         sign,
-        _rounded_poly([(sign * 0.20, -0.34), (sign * 0.56, -0.78), (sign * 0.66, -0.10)], 0.06),
-        _rounded_poly([(sign * 0.30, -0.32), (sign * 0.50, -0.60), (sign * 0.54, -0.22)], 0.035),
+        ([(sign * 0.20, -0.34), (sign * 0.56, -0.78), (sign * 0.66, -0.10)], 0.06),
+        ([(sign * 0.30, -0.32), (sign * 0.50, -0.60), (sign * 0.54, -0.22)], 0.035),
         (sign * 0.42, -0.28),
     )
     for sign in (-1, 1)
 ]
-_WOLF_HEAD = _rounded_poly(
+_WOLF_HEAD_SPEC = (
     [
         (-0.26, -0.44), (0.26, -0.44), (0.64, -0.12), (0.78, 0.14),
         (0.64, 0.22), (0.72, 0.30), (0.34, 0.46), (0.16, 0.60),
@@ -577,17 +582,111 @@ _WOLF_HEAD = _rounded_poly(
     ],
     0.04,
 )
-_WOLF_MASK = _rounded_poly(
+_WOLF_NOSE_SPEC = ([(-0.15, 0.28), (0.15, 0.28), (0.0, 0.46)], 0.05)
+
+_FOX_EARS_SPEC = [
+    (
+        sign,
+        ([(sign * 0.16, -0.32), (sign * 0.64, -0.78), (sign * 0.72, -0.04)], 0.065),
+        ([(sign * 0.28, -0.30), (sign * 0.54, -0.58), (sign * 0.57, -0.18)], 0.04),
+        (sign * 0.44, -0.26),
+    )
+    for sign in (-1, 1)
+]
+_FOX_HEAD_SPEC = (
     [
-        (-0.42, -0.12), (-0.14, -0.12), (-0.08, 0.24), (0.08, 0.24),
-        (0.14, -0.12), (0.42, -0.12), (0.76, 0.15), (0.62, 0.23),
-        (0.70, 0.31), (0.34, 0.47), (0.16, 0.60), (-0.16, 0.60),
-        (-0.34, 0.47), (-0.70, 0.31), (-0.62, 0.23), (-0.76, 0.15),
+        (-0.28, -0.40), (0.28, -0.40), (0.64, -0.10), (0.82, 0.18),
+        (0.42, 0.48), (0.14, 0.62), (-0.14, 0.62), (-0.42, 0.48),
+        (-0.82, 0.18), (-0.64, -0.10),
     ],
-    0.05,
+    0.055,
 )
-_WOLF_BRIDGE = _rounded_poly([(-0.12, -0.24), (0.12, -0.24), (0.10, 0.34), (-0.10, 0.34)], 0.04)
-_WOLF_NOSE = _rounded_poly([(-0.15, 0.28), (0.15, 0.28), (0.0, 0.46)], 0.05)
+_FOX_CHEEK_L_SPEC = ([(-0.71, 0.18), (-0.28, 0.26), (-0.08, 0.50), (-0.38, 0.41)], 0.04)
+_FOX_CHEEK_R_SPEC = ([(0.71, 0.18), (0.28, 0.26), (0.08, 0.50), (0.38, 0.41)], 0.04)
+_FOX_CHIN_SPEC = ([(-0.32, 0.36), (0.32, 0.36), (0.11, 0.53), (-0.11, 0.53)], 0.05)
+_FOX_NOSE_SPEC = ([(-0.15, 0.31), (0.15, 0.31), (0.0, 0.49)], 0.05)
+
+_RABBIT_EARS_SPEC = [
+    (
+        sign,
+        ([(sign * 0.14, -0.26), (sign * 0.16, -0.82), (sign * 0.42, -0.80), (sign * 0.40, -0.24)], 0.11),
+        ([(sign * 0.21, -0.32), (sign * 0.23, -0.71), (sign * 0.34, -0.70), (sign * 0.33, -0.30)], 0.05),
+        (sign * 0.27, -0.28),
+    )
+    for sign in (-1, 1)
+]
+_RABBIT_HEAD_SPEC = (
+    [
+        (-0.34, -0.32), (0.34, -0.32), (0.64, -0.04), (0.68, 0.26),
+        (0.46, 0.56), (0.16, 0.64), (-0.16, 0.64), (-0.46, 0.56),
+        (-0.68, 0.26), (-0.64, -0.04),
+    ],
+    0.14,
+)
+_RABBIT_NOSE_SPEC = ([(-0.11, 0.28), (0.11, 0.28), (0.0, 0.40)], 0.04)
+
+_GOAT_HORN_HEX = "#9C7E54"  # Warm horn/beard accent: 3.7:1 on #FFFFFF and 5.6:1 on #000000
+_GOAT_HORNS_SPEC = [
+    (
+        sign,
+        (
+            [
+                (sign * 0.14, -0.32), (sign * 0.22, -0.64), (sign * 0.48, -0.80),
+                (sign * 0.52, -0.66), (sign * 0.36, -0.50), (sign * 0.32, -0.28),
+            ],
+            0.055,
+        ),
+    )
+    for sign in (-1, 1)
+]
+_GOAT_EARS_SPEC = [
+    (
+        sign,
+        ([(sign * 0.38, -0.22), (sign * 0.80, -0.10), (sign * 0.78, 0.10), (sign * 0.42, 0.04)], 0.065),
+        ([(sign * 0.48, -0.14), (sign * 0.70, -0.06), (sign * 0.68, 0.04), (sign * 0.48, -0.02)], 0.03),
+        (sign * 0.42, -0.10),
+    )
+    for sign in (-1, 1)
+]
+_GOAT_HEAD_SPEC = (
+    [
+        (-0.34, -0.38), (0.34, -0.38), (0.56, -0.10), (0.54, 0.22),
+        (0.34, 0.48), (0.16, 0.58), (-0.16, 0.58), (-0.34, 0.48),
+        (-0.54, 0.22), (-0.56, -0.10),
+    ],
+    0.09,
+)
+_GOAT_BEARD_SPEC = ([(-0.18, 0.52), (0.18, 0.52), (0.10, 0.74), (0.0, 0.80), (-0.10, 0.74)], 0.045)
+_GOAT_NOSE_SPEC = ([(-0.14, 0.29), (0.14, 0.29), (0.06, 0.44), (-0.06, 0.44)], 0.045)
+
+_ANIMAL_EYE_LAYOUT: dict[str, tuple[float, float, float, float]] = {
+    # shape: (eye_sep_x, eye_y, eye_hw, eye_hh)
+    "wolf": (0.24, 0.02, 0.064, 0.118),
+    "fox": (0.25, 0.01, 0.064, 0.118),
+    "rabbit": (0.24, 0.08, 0.064, 0.118),
+    "goat": (0.22, 0.02, 0.062, 0.115),
+}
+
+_WOLF_EARS = [(s, _rounded_poly(*o), _rounded_poly(*i), p) for s, o, i, p in _WOLF_EARS_SPEC]
+_WOLF_HEAD = _rounded_poly(*_WOLF_HEAD_SPEC)
+_WOLF_NOSE = _rounded_poly(*_WOLF_NOSE_SPEC)
+
+_FOX_EARS = [(s, _rounded_poly(*o), _rounded_poly(*i), p) for s, o, i, p in _FOX_EARS_SPEC]
+_FOX_HEAD = _rounded_poly(*_FOX_HEAD_SPEC)
+_FOX_CHEEK_L = _rounded_poly(*_FOX_CHEEK_L_SPEC)
+_FOX_CHEEK_R = _rounded_poly(*_FOX_CHEEK_R_SPEC)
+_FOX_CHIN = _rounded_poly(*_FOX_CHIN_SPEC)
+_FOX_NOSE = _rounded_poly(*_FOX_NOSE_SPEC)
+
+_RABBIT_EARS = [(s, _rounded_poly(*o), _rounded_poly(*i), p) for s, o, i, p in _RABBIT_EARS_SPEC]
+_RABBIT_HEAD = _rounded_poly(*_RABBIT_HEAD_SPEC)
+_RABBIT_NOSE = _rounded_poly(*_RABBIT_NOSE_SPEC)
+
+_GOAT_HORNS = [(s, _rounded_poly(*h)) for s, h in _GOAT_HORNS_SPEC]
+_GOAT_EARS = [(s, _rounded_poly(*o), _rounded_poly(*i), p) for s, o, i, p in _GOAT_EARS_SPEC]
+_GOAT_HEAD = _rounded_poly(*_GOAT_HEAD_SPEC)
+_GOAT_BEARD = _rounded_poly(*_GOAT_BEARD_SPEC)
+_GOAT_NOSE = _rounded_poly(*_GOAT_NOSE_SPEC)
 
 
 def _rgba_u8(rgb: tuple[float, float, float]) -> tuple[int, int, int, int]:
@@ -599,14 +698,15 @@ def _rgba_u8(rgb: tuple[float, float, float]) -> tuple[int, int, int, int]:
     )
 
 
-def render_layered_wolf_rgba(
+def render_layered_animal_rgba(
     size: int,
+    shape: str,
     palette: Palette,
     pose: Pose,
     supersample: int = 3,
     flat_bg_hex: str | None = None,
 ) -> Image.Image:
-    """Render the 3-color flat-geometric wolf companion (solid base + black inner ears/nose + white eyes)."""
+    """Render any flat-geometric animal rig (wolf, fox, rabbit, goat) matching the 60 fps Lottie rig."""
     s = size * max(supersample, 2)
     bg_rgba = _rgba_u8(hex_to_rgb(flat_bg_hex)) if flat_bg_hex else (0, 0, 0, 0)
     im = Image.new("RGBA", (s, s), bg_rgba)
@@ -614,7 +714,9 @@ def render_layered_wolf_rgba(
 
     c_main = _rgba_u8(hex_to_rgb(palette.base_hex))
     c_black = (22, 25, 32, 255)
+    c_white = (255, 255, 255, 255)
     c_eye = _rgba_u8(hex_to_rgb(palette.eye_hex))
+    c_horn = _rgba_u8(hex_to_rgb(_GOAT_HORN_HEX))
 
     face_dx = pose.yaw * 0.12
     face_dy = pose.pitch * 0.09
@@ -622,24 +724,57 @@ def render_layered_wolf_rgba(
     muz_dy = pose.pitch * 0.05
 
     def body_px(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
-        xf = _xform_pts(pts, tx=pose.tx, ty=pose.ty, rot_deg=pose.rot_deg, sx=pose.sx * 0.85, sy=pose.sy * 0.85)
+        xf = _xform_pts(
+            pts, tx=pose.tx, ty=pose.ty, rot_deg=pose.rot_deg, sx=pose.sx * _ANIMAL_SCALE, sy=pose.sy * _ANIMAL_SCALE
+        )
         return [((x * 0.5 + 0.5) * s, (y * 0.5 + 0.5) * s) for x, y in xf]
 
-    for sign, eo, ei, piv in _WOLF_EARS:
-        ear_deg = pose.ear_l_deg if sign < 0 else pose.ear_r_deg
-        erot = sign * ear_deg + pose.yaw * 4.0
-        d.polygon(body_px(_xform_pts(eo, rot_deg=erot, piv=piv)), fill=c_main)
-        d.polygon(body_px(_xform_pts(ei, rot_deg=erot, piv=piv)), fill=c_black)
+    if shape == "wolf":
+        for sign, eo, ei, piv in _WOLF_EARS:
+            ear_deg = pose.ear_l_deg if sign < 0 else pose.ear_r_deg
+            erot = sign * ear_deg + pose.yaw * 4.0
+            d.polygon(body_px(_xform_pts(eo, rot_deg=erot, piv=piv)), fill=c_main)
+            d.polygon(body_px(_xform_pts(ei, rot_deg=erot, piv=piv)), fill=c_black)
+        d.polygon(body_px(_WOLF_HEAD), fill=c_main)
+        d.polygon(body_px(_xform_pts(_WOLF_NOSE, tx=muz_dx * 1.15, ty=muz_dy * 1.15)), fill=c_black)
+    elif shape == "fox":
+        for sign, eo, ei, piv in _FOX_EARS:
+            ear_deg = pose.ear_l_deg if sign < 0 else pose.ear_r_deg
+            erot = sign * ear_deg + pose.yaw * 4.0
+            d.polygon(body_px(_xform_pts(eo, rot_deg=erot, piv=piv)), fill=c_main)
+            d.polygon(body_px(_xform_pts(ei, rot_deg=erot, piv=piv)), fill=c_white)
+        d.polygon(body_px(_FOX_HEAD), fill=c_main)
+        d.polygon(body_px(_xform_pts(_FOX_CHEEK_L, tx=muz_dx * 0.6, ty=muz_dy * 0.5)), fill=c_white)
+        d.polygon(body_px(_xform_pts(_FOX_CHEEK_R, tx=muz_dx * 0.6, ty=muz_dy * 0.5)), fill=c_white)
+        d.polygon(body_px(_xform_pts(_FOX_CHIN, tx=muz_dx * 0.6, ty=muz_dy * 0.5)), fill=c_white)
+        d.polygon(body_px(_xform_pts(_FOX_NOSE, tx=muz_dx * 1.15, ty=muz_dy * 1.15)), fill=c_black)
+    elif shape == "rabbit":
+        for sign, eo, ei, piv in _RABBIT_EARS:
+            ear_deg = pose.ear_l_deg if sign < 0 else pose.ear_r_deg
+            erot = sign * ear_deg + pose.yaw * 4.0
+            d.polygon(body_px(_xform_pts(eo, rot_deg=erot, piv=piv)), fill=c_main)
+            d.polygon(body_px(_xform_pts(ei, rot_deg=erot, piv=piv)), fill=c_black)
+        d.polygon(body_px(_RABBIT_HEAD), fill=c_main)
+        d.polygon(body_px(_xform_pts(_RABBIT_NOSE, tx=muz_dx * 1.15, ty=muz_dy * 1.15)), fill=c_black)
+    elif shape == "goat":
+        for sign, eo, ei, piv in _GOAT_EARS:
+            ear_deg = pose.ear_l_deg if sign < 0 else pose.ear_r_deg
+            erot = sign * ear_deg * 0.85 + pose.yaw * 3.0
+            d.polygon(body_px(_xform_pts(eo, rot_deg=erot, piv=piv)), fill=c_main)
+            d.polygon(body_px(_xform_pts(ei, rot_deg=erot, piv=piv)), fill=c_black)
+        for _sign, horn in _GOAT_HORNS:
+            d.polygon(body_px(horn), fill=c_horn)
+        d.polygon(body_px(_GOAT_BEARD), fill=c_horn)
+        d.polygon(body_px(_GOAT_HEAD), fill=c_main)
+        d.polygon(body_px(_xform_pts(_GOAT_NOSE, tx=muz_dx * 1.15, ty=muz_dy * 1.15)), fill=c_black)
 
-    d.polygon(body_px(_WOLF_HEAD), fill=c_main)
-    d.polygon(body_px(_xform_pts(_WOLF_NOSE, tx=muz_dx * 1.15, ty=muz_dy * 1.15)), fill=c_black)
-
+    eye_sep, eye_y, eye_hw, eye_hh = _ANIMAL_EYE_LAYOUT[shape]
     fs_l = max(0.66, 1.0 - 0.28 * max(0.0, -pose.yaw))
     fs_r = max(0.66, 1.0 - 0.28 * max(0.0, pose.yaw))
-    hh_l = max(0.014, 0.118 * pose.eye_sy * pose.eye_l_sy * (1.0 - 0.90 * pose.blink_l))
-    hh_r = max(0.014, 0.118 * pose.eye_sy * pose.eye_r_sy * (1.0 - 0.90 * pose.blink_r))
-    el = _make_vector_eye_poly(-0.24 + face_dx, 0.02 + face_dy, 0.064 * pose.eye_sx * fs_l, hh_l, rot_deg=14.0 * pose.tense, happy=pose.happy)
-    er = _make_vector_eye_poly(0.24 + face_dx, 0.02 + face_dy, 0.064 * pose.eye_sx * fs_r, hh_r, rot_deg=-14.0 * pose.tense, happy=pose.happy)
+    hh_l = max(0.014, eye_hh * pose.eye_sy * pose.eye_l_sy * (1.0 - 0.90 * pose.blink_l))
+    hh_r = max(0.014, eye_hh * pose.eye_sy * pose.eye_r_sy * (1.0 - 0.90 * pose.blink_r))
+    el = _make_vector_eye_poly(-eye_sep + face_dx, eye_y + face_dy, eye_hw * pose.eye_sx * fs_l, hh_l, rot_deg=14.0 * pose.tense, happy=pose.happy)
+    er = _make_vector_eye_poly(eye_sep + face_dx, eye_y + face_dy, eye_hw * pose.eye_sx * fs_r, hh_r, rot_deg=-14.0 * pose.tense, happy=pose.happy)
     d.polygon(body_px(el), fill=c_eye)
     d.polygon(body_px(er), fill=c_eye)
 
@@ -657,8 +792,8 @@ def render_frame_rgba(
     style: str = "flat",
 ) -> Image.Image:
     """Render one companion frame with 3D-projected capsule eyes (flat solid or 2.5D/3D studio-lit)."""
-    if shape == "wolf":
-        return render_layered_wolf_rgba(size, palette, pose, supersample=max(supersample, 3), flat_bg_hex=flat_bg_hex)
+    if shape in _ANIMAL_SHAPES and style == "flat":
+        return render_layered_animal_rgba(size, shape, palette, pose, supersample=max(supersample, 3), flat_bg_hex=flat_bg_hex)
     w = size * supersample
     coords = np.linspace(-1.0, 1.0, w, dtype=np.float32)
     gx, gy = np.meshgrid(coords, coords)
@@ -857,15 +992,19 @@ def _bezier_shape_path(shape: str, cx: float, cy: float, r: float) -> dict[str, 
         return {"c": True, "v": pts, "i": ins, "o": outs}
 
     if shape == "cloud":
-        # Smooth 8-point plush cloud contour
-        radii = [0.96, 1.02, 0.94, 0.98, 0.90, 0.98, 0.94, 1.02]
+        # Plush 6-lobe scalloped companion badge matching shape_sdf("cloud"):
+        # r(theta) = 0.72 + 0.065 * cos(6 * (theta + pi/6)), char_r = 0.76
         pts, ins, outs = [], [], []
-        for idx, rr in enumerate(radii):
-            ang = math.radians(-90 + idx * 45)
-            px = cx + r * rr * math.cos(ang)
-            py = cy + r * rr * math.sin(ang)
-            tx = -math.sin(ang) * r * 0.26
-            ty = math.cos(ang) * r * 0.26
+        for idx in range(12):
+            ang = -math.pi / 2.0 + idx * (math.pi / 6.0)
+            rr = (0.72 + (0.065 if idx % 2 == 0 else -0.065)) / 0.76
+            rad = r * rr
+            px = cx + rad * math.cos(ang)
+            py = cy + rad * math.sin(ang)
+            # At every peak and valley dr/dtheta == 0, so tangent is strictly perpendicular to radial
+            handle = rad * (math.pi / 18.0)
+            tx = -math.sin(ang) * handle
+            ty = math.cos(ang) * handle
             pts.append([round(px, 2), round(py, 2)])
             ins.append([round(-tx, 2), round(-ty, 2)])
             outs.append([round(tx, 2), round(ty, 2)])
@@ -874,23 +1013,313 @@ def _bezier_shape_path(shape: str, cx: float, cy: float, r: float) -> dict[str, 
     return _bezier_shape_path("orb", cx, cy, r)
 
 
-def _lottie_keyframes(times: list[int], values: list[list[float]]) -> list[dict[str, object]]:
+def _rounded_poly_to_lottie_path(
+    points: list[tuple[float, float]],
+    radius: float,
+    scale: float,
+    offset: tuple[float, float] = (0.0, 0.0),
+) -> dict[str, object]:
+    """Convert a rounded polygon into an exact, compact Lottie cubic-bezier path."""
+    n = len(points)
+    ox_off, oy_off = offset
+    verts: list[list[float]] = []
+    ins: list[list[float]] = []
+    outs: list[list[float]] = []
+    for i in range(n):
+        p0, p1, p2 = points[(i - 1) % n], points[i], points[(i + 1) % n]
+        v1 = (p0[0] - p1[0], p0[1] - p1[1])
+        v2 = (p2[0] - p1[0], p2[1] - p1[1])
+        l1, l2 = math.hypot(*v1), math.hypot(*v2)
+        if l1 < 1e-6 or l2 < 1e-6:
+            verts.append([round((p1[0] - ox_off) * scale, 2), round((p1[1] - oy_off) * scale, 2)])
+            ins.append([0.0, 0.0])
+            outs.append([0.0, 0.0])
+            continue
+        u1, u2 = (v1[0] / l1, v1[1] / l1), (v2[0] / l2, v2[1] / l2)
+        dot = max(-0.999, min(0.999, u1[0] * u2[0] + u1[1] * u2[1]))
+        half_ang = math.acos(dot) / 2.0
+        tan_half = math.tan(half_ang)
+        if tan_half < 1e-4:
+            verts.append([round((p1[0] - ox_off) * scale, 2), round((p1[1] - oy_off) * scale, 2)])
+            ins.append([0.0, 0.0])
+            outs.append([0.0, 0.0])
+            continue
+        dist = min(radius / tan_half, l1 * 0.45, l2 * 0.45)
+        eff_r = dist * tan_half
+        a = (p1[0] + u1[0] * dist, p1[1] + u1[1] * dist)
+        b = (p1[0] + u2[0] * dist, p1[1] + u2[1] * dist)
+        bx, by = u1[0] + u2[0], u1[1] + u2[1]
+        bl = math.hypot(bx, by)
+        if bl < 1e-6:
+            verts.append([round((p1[0] - ox_off) * scale, 2), round((p1[1] - oy_off) * scale, 2)])
+            ins.append([0.0, 0.0])
+            outs.append([0.0, 0.0])
+            continue
+        c_dist = eff_r / math.sin(half_ang)
+        cx, cy = p1[0] + (bx / bl) * c_dist, p1[1] + (by / bl) * c_dist
+        ang_a = math.atan2(a[1] - cy, a[0] - cx)
+        ang_b = math.atan2(b[1] - cy, b[0] - cx)
+        diff = ang_b - ang_a
+        while diff > math.pi:
+            diff -= 2.0 * math.pi
+        while diff < -math.pi:
+            diff += 2.0 * math.pi
+        h = (4.0 / 3.0) * eff_r * math.tan(diff / 4.0) * scale
+        out_a = [round(-math.sin(ang_a) * h, 2), round(math.cos(ang_a) * h, 2)]
+        in_b = [round(math.sin(ang_b) * h, 2), round(-math.cos(ang_b) * h, 2)]
+
+        verts.append([round((a[0] - ox_off) * scale, 2), round((a[1] - oy_off) * scale, 2)])
+        ins.append([0.0, 0.0])
+        outs.append(out_a)
+
+        verts.append([round((b[0] - ox_off) * scale, 2), round((b[1] - oy_off) * scale, 2)])
+        ins.append(in_b)
+        outs.append([0.0, 0.0])
+
+    return {"c": True, "v": verts, "i": ins, "o": outs}
+
+
+def _simplify_keyframes(
+    times: list[float],
+    values: list[list[float]],
+    tol: float,
+) -> tuple[list[float], list[list[float]]]:
+    """Prune redundant collinear/constant keyframes via Ramer-Douglas-Peucker while preserving extrema & holds."""
+    n = len(times)
+    if n <= 2 or tol <= 0.0:
+        return times, values
+
+    keep = [False] * n
+    keep[0] = True
+    keep[-1] = True
+
+    # Always preserve local extrema and flat-hold boundaries on every channel
+    dims = len(values[0])
+    for k in range(1, n - 1):
+        for c in range(dims):
+            d_prev = values[k][c] - values[k - 1][c]
+            d_next = values[k + 1][c] - values[k][c]
+            if (d_prev * d_next < 0.0) or ((abs(d_prev) < 1e-5) != (abs(d_next) < 1e-5)):
+                keep[k] = True
+                break
+
+    def rdp(start: int, end: int) -> None:
+        if end - start <= 1:
+            return
+        t0, t1 = times[start], times[end]
+        dt = t1 - t0
+        if dt <= 0:
+            return
+        max_err = 0.0
+        max_idx = -1
+        for k in range(start + 1, end):
+            u = (times[k] - t0) / dt
+            err = 0.0
+            for c in range(dims):
+                interp = values[start][c] + (values[end][c] - values[start][c]) * u
+                err = max(err, abs(values[k][c] - interp))
+            if err > max_err:
+                max_err = err
+                max_idx = k
+        if max_err > tol and max_idx != -1:
+            keep[max_idx] = True
+            rdp(start, max_idx)
+            rdp(max_idx, end)
+
+    # Run RDP between already-pinned extrema/holds
+    pinned = [i for i, flag in enumerate(keep) if flag]
+    for a, b in zip(pinned, pinned[1:]):
+        rdp(a, b)
+
+    out_t = [times[i] for i in range(n) if keep[i]]
+    out_v = [values[i] for i in range(n) if keep[i]]
+    return out_t, out_v
+
+
+def _hermite_slopes(times: list[float], values: list[list[float]], *, loop: bool) -> list[list[float]]:
+    """Compute monotone Fritsch-Carlson C1-continuous slopes (zero overshoot, zero stop-go)."""
+    n = len(times)
+    dims = len(values[0])
+    slopes = [[0.0] * dims for _ in range(n)]
+    if n < 2:
+        return slopes
+
+    for c in range(dims):
+        secants = [
+            (values[k + 1][c] - values[k][c]) / max(times[k + 1] - times[k], 1e-6)
+            for k in range(n - 1)
+        ]
+        for k in range(1, n - 1):
+            s0, s1 = secants[k - 1], secants[k]
+            if s0 * s1 <= 0.0 or abs(s0) < 1e-6 or abs(s1) < 1e-6:
+                slopes[k][c] = 0.0
+            else:
+                # Weighted harmonic mean (Fritsch-Carlson monotone C1)
+                w1 = 2.0 * (times[k + 1] - times[k]) + (times[k] - times[k - 1])
+                w2 = (times[k + 1] - times[k]) + 2.0 * (times[k] - times[k - 1])
+                slopes[k][c] = (w1 + w2) / (w1 / s0 + w2 / s1)
+
+        if loop and abs(values[0][c] - values[-1][c]) < 1e-4:
+            s_prev = secants[-1]
+            s_next = secants[0]
+            if s_prev * s_next > 0.0 and abs(s_prev) >= 1e-6 and abs(s_next) >= 1e-6:
+                dt_prev = times[-1] - times[-2]
+                dt_next = times[1] - times[0]
+                w1 = 2.0 * dt_next + dt_prev
+                w2 = dt_next + 2.0 * dt_prev
+                m_seam = (w1 + w2) / (w1 / s_prev + w2 / s_next)
+                slopes[0][c] = m_seam
+                slopes[-1][c] = m_seam
+    return slopes
+
+
+def _lottie_prop(
+    times: list[float],
+    values: list[list[float]],
+    *,
+    loop: bool = True,
+    is_spatial: bool = False,
+    is_scalar: bool = False,
+    tol: float = 0.05,
+) -> dict[str, object]:
+    """Build a ThorVG-safe Lottie animated property with C1-continuous tangents (no stop-go pulse)."""
+    dims = len(values[0])
+    # Collapse constant channels to static properties
+    is_const = all(
+        abs(values[k][c] - values[0][c]) < 1e-4
+        for k in range(1, len(values))
+        for c in range(dims)
+    )
+    if is_const:
+        if is_scalar:
+            return {"a": 0, "k": round(values[0][0], 3)}
+        return {"a": 0, "k": [round(v, 3) for v in values[0]]}
+
+    if is_spatial:
+        # Split animated 2D position into independent scalar x/y curves so 1D bobs keep C1 easing
+        return {
+            "s": True,
+            "x": _lottie_prop(times, [[v[0]] for v in values], loop=loop, is_scalar=True, tol=tol),
+            "y": _lottie_prop(times, [[v[1]] for v in values], loop=loop, is_scalar=True, tol=tol),
+        }
+
+    st, sv = _simplify_keyframes(times, values, tol=tol)
+    slopes = _hermite_slopes(st, sv, loop=loop)
     kfs: list[dict[str, object]] = []
-    for idx in range(len(times)):
-        if idx == len(times) - 1:
-            kfs.append({"t": times[idx], "s": [round(v, 3) for v in values[idx]]})
+    n = len(st)
+
+    for idx in range(n):
+        t_val = int(round(st[idx])) if abs(st[idx] - round(st[idx])) < 1e-4 else round(st[idx], 2)
+        s_val = [round(v, 3) for v in sv[idx]]
+        if idx == n - 1:
+            kfs.append({"t": t_val, "s": s_val})
+            continue
+
+        dt = max(st[idx + 1] - st[idx], 1e-6)
+        ox_list: list[float] = []
+        oy_list: list[float] = []
+        ix_list: list[float] = []
+        iy_list: list[float] = []
+        for c in range(dims):
+            dv = sv[idx + 1][c] - sv[idx][c]
+            ox_list.append(0.333)
+            ix_list.append(0.667)
+            if abs(dv) < 1e-6:
+                oy_list.append(0.333)
+                iy_list.append(0.667)
+            else:
+                oy = max(0.0, min(1.0, (slopes[idx][c] * dt) / (3.0 * dv)))
+                iy = max(0.0, min(1.0, 1.0 - (slopes[idx + 1][c] * dt) / (3.0 * dv)))
+                oy_list.append(round(oy, 3))
+                iy_list.append(round(iy, 3))
+        kfs.append({
+            "t": t_val,
+            "s": s_val,
+            "o": {"x": ox_list, "y": oy_list},
+            "i": {"x": ix_list, "y": iy_list},
+        })
+
+    return {"a": 1, "k": kfs}
+
+
+def _lottie_scale_1d(
+    times: list[float],
+    values: list[float],
+    *,
+    axis: int,
+    dims: int = 3,
+    loop: bool = True,
+    tol: float = 0.3,
+) -> dict[str, object]:
+    """Emit a 1D scale property (only axis 0=sx or 1=sy varies) with uniform scalar easing across dims."""
+    def vec(val: float) -> list[float]:
+        v = [100.0] * dims
+        v[axis] = round(val, 3)
+        return v
+
+    if all(abs(v - values[0]) < 1e-4 for v in values[1:]):
+        return {"a": 0, "k": vec(values[0])}
+
+    st, sv = _simplify_keyframes(times, [[v] for v in values], tol=tol)
+    slopes = _hermite_slopes(st, sv, loop=loop)
+    kfs: list[dict[str, object]] = []
+    n = len(st)
+    for idx in range(n):
+        t_val = int(round(st[idx])) if abs(st[idx] - round(st[idx])) < 1e-4 else round(st[idx], 2)
+        s_val = vec(sv[idx][0])
+        if idx == n - 1:
+            kfs.append({"t": t_val, "s": s_val})
+            continue
+        dt = max(st[idx + 1] - st[idx], 1e-6)
+        dv = sv[idx + 1][0] - sv[idx][0]
+        if abs(dv) < 1e-6:
+            oy, iy = 0.333, 0.667
         else:
-            kfs.append({
-                "t": times[idx],
-                "s": [round(v, 3) for v in values[idx]],
-                "o": {"x": [0.42], "y": [0.0]},
-                "i": {"x": [0.58], "y": [1.0]},
-            })
-    return kfs
+            oy = round(max(0.0, min(1.0, (slopes[idx][0] * dt) / (3.0 * dv))), 3)
+            iy = round(max(0.0, min(1.0, 1.0 - (slopes[idx + 1][0] * dt) / (3.0 * dv))), 3)
+        kfs.append({
+            "t": t_val,
+            "s": s_val,
+            "o": {"x": [0.333] * dims, "y": [oy] * dims},
+            "i": {"x": [0.667] * dims, "y": [iy] * dims},
+        })
+    return {"a": 1, "k": kfs}
 
 
-def build_lottie_state_json(state: str, shape: str, palette: Palette, eye_style: str, style: str = "flat") -> dict[str, object]:
-    """Build a 60 fps ThorVG-compatible Lottie JSON for one state."""
+def _make_static_fill_group(name: str, path: dict[str, object], rgb: tuple[float, float, float]) -> dict[str, object]:
+    return {
+        "ty": "gr",
+        "nm": name,
+        "it": [
+            {"ty": "sh", "d": 1, "ks": {"a": 0, "k": path}, "nm": "Path"},
+            {
+                "ty": "fl",
+                "c": {"a": 0, "k": [round(rgb[0], 4), round(rgb[1], 4), round(rgb[2], 4), 1]},
+                "o": {"a": 0, "k": 100},
+                "r": 1,
+                "nm": "Fill",
+            },
+            {
+                "ty": "tr",
+                "p": {"a": 0, "k": [0, 0]},
+                "a": {"a": 0, "k": [0, 0]},
+                "s": {"a": 0, "k": [100, 100]},
+                "r": {"a": 0, "k": 0},
+                "o": {"a": 0, "k": 100},
+            },
+        ],
+    }
+
+
+def build_lottie_state_json(
+    state: str,
+    shape: str,
+    palette: Palette,
+    eye_style: str,
+    style: str = "flat",
+    loop: bool = True,
+) -> dict[str, object]:
+    """Build a 60 fps ThorVG-compatible Lottie JSON for one state (all geometric & animal shapes)."""
     w = 512
     h = 512
     cx = 256.0
@@ -898,22 +1327,37 @@ def build_lottie_state_json(state: str, shape: str, palette: Palette, eye_style:
     fps = 60
     duration_s = 2.0 if state in ("working", "done", "error") else 2.4
     total_frames = int(round(duration_s * fps))
-    samples = 24
+    samples = 30
 
     base_rgb = hex_to_rgb(palette.base_hex)
     hi_rgb = mix_rgb(base_rgb, (1.0, 1.0, 1.0), 0.36)
     deep_rgb = mix_rgb(base_rgb, (0.04, 0.05, 0.14), 0.42)
     rim_rgb = mix_rgb(base_rgb, (1.0, 1.0, 1.0), 0.45)
     eye_rgb = hex_to_rgb(palette.eye_hex)
+    black_rgb = hex_to_rgb("#161920")
+    white_rgb = (1.0, 1.0, 1.0)
+    horn_rgb = hex_to_rgb(_GOAT_HORN_HEX)
 
-    if eye_style == "wide":
-        base_sep, base_hw, base_hh = 0.23, 0.105, 0.135
-    elif eye_style == "cute":
-        base_sep, base_hw, base_hh = 0.21, 0.10, 0.175
+    is_animal = shape in _ANIMAL_SHAPES
+    animal_px_scale = 256.0 * _ANIMAL_SCALE
+
+    if is_animal:
+        eye_sep_u, eye_y_u, eye_hw_u, eye_hh_u = _ANIMAL_EYE_LAYOUT[shape]
+        eye_w = round(eye_hw_u * 2.0 * animal_px_scale, 2)
+        eye_h = round(eye_hh_u * 2.0 * animal_px_scale, 2)
     else:
-        base_sep, base_hw, base_hh = 0.225, 0.088, 0.165
+        if eye_style == "wide":
+            base_sep, base_hw, base_hh = 0.23, 0.105, 0.135
+        elif eye_style == "cute":
+            base_sep, base_hw, base_hh = 0.21, 0.10, 0.175
+        else:
+            base_sep, base_hw, base_hh = 0.225, 0.088, 0.165
+        eye_w = round(base_hw * 2.0 * 256.0, 2)
+        eye_h = round(base_hh * 2.0 * 256.0, 2)
+        eye_spread_rad = math.asin(min(base_sep / 0.70, 0.8))
+    eye_r = round(min(eye_w, eye_h) * 0.5, 2)
 
-    times: list[int] = []
+    times: list[float] = []
     body_pos: list[list[float]] = []
     body_rot: list[list[float]] = []
     body_scl: list[list[float]] = []
@@ -924,62 +1368,165 @@ def build_lottie_state_json(state: str, shape: str, palette: Palette, eye_style:
     eye_r_scl: list[list[float]] = []
     eye_l_rot: list[list[float]] = []
     eye_r_rot: list[list[float]] = []
+    cap_op: list[list[float]] = []
+    happy_op: list[list[float]] = []
 
-    eye_spread_rad = math.asin(min(base_sep / 0.70, 0.8))
+    ear_l_rot: list[list[float]] = []
+    ear_r_rot: list[list[float]] = []
+    nose_pos: list[list[float]] = []
+    cheek_pos: list[list[float]] = []
+
+    has_happy = False
 
     for idx in range(samples + 1):
         frac = idx / samples
-        frame_t = int(round(frac * total_frames))
+        frame_t = frac * total_frames
         p = evaluate_pose(state, frac)
+        if p.happy > 0.05:
+            has_happy = True
         times.append(frame_t)
 
         body_pos.append([cx + p.tx * 256.0, cy + p.ty * 256.0, 0.0])
         body_rot.append([p.rot_deg])
         body_scl.append([p.sx * 100.0, p.sy * 100.0, 100.0])
 
-        yaw_rad = p.yaw * 0.52
-        pitch_rad = p.pitch * 0.42
-        a_l = -eye_spread_rad + yaw_rad
-        a_r = eye_spread_rad + yaw_rad
-        fs_l = max(0.55, math.cos(a_l))
-        fs_r = max(0.55, math.cos(a_r))
+        # Crossfade capsule eye <-> happy ^ arch cleanly around happy = 0.5
+        c_o = 100.0 * max(0.0, min(1.0, 1.0 - (p.happy - 0.25) * 2.5))
+        h_o = 100.0 * max(0.0, min(1.0, (p.happy - 0.25) * 2.5))
+        cap_op.append([c_o])
+        happy_op.append([h_o])
 
-        eye_y = -0.02 + 0.34 * math.sin(pitch_rad)
-        ly = eye_y + 0.04 * (1.0 - math.cos(a_l)) * (1.0 if pitch_rad >= 0 else -1.0)
-        ry = eye_y + 0.04 * (1.0 - math.cos(a_r)) * (1.0 if pitch_rad >= 0 else -1.0)
+        if is_animal:
+            face_dx = p.yaw * 0.12
+            face_dy = p.pitch * 0.09
+            muz_dx = p.yaw * 0.065
+            muz_dy = p.pitch * 0.05
+            fs_l = max(0.66, 1.0 - 0.28 * max(0.0, -p.yaw))
+            fs_r = max(0.66, 1.0 - 0.28 * max(0.0, p.yaw))
+            eye_l_pos.append([(-eye_sep_u + face_dx) * animal_px_scale, (eye_y_u + face_dy) * animal_px_scale, 0.0])
+            eye_r_pos.append([(eye_sep_u + face_dx) * animal_px_scale, (eye_y_u + face_dy) * animal_px_scale, 0.0])
 
-        # In Lottie, happy state lifts & widens eyes softly with a joyful squeeze
-        happy_sy = 1.0 - 0.52 * p.happy
-        happy_sx = 1.0 + 0.22 * p.happy
-        happy_y_lift = -0.05 * p.happy
+            sy_l = max(0.10, p.eye_sy * p.eye_l_sy * (1.0 - 0.90 * p.blink_l))
+            sy_r = max(0.10, p.eye_sy * p.eye_r_sy * (1.0 - 0.90 * p.blink_r))
+            eye_l_scl.append([p.eye_sx * fs_l * 100.0, sy_l * 100.0, 100.0])
+            eye_r_scl.append([p.eye_sx * fs_r * 100.0, sy_r * 100.0, 100.0])
 
-        eye_l_pos.append([cx + 0.70 * math.sin(a_l) * 256.0, cy + (ly + happy_y_lift) * 256.0, 0.0])
-        eye_r_pos.append([cx + 0.70 * math.sin(a_r) * 256.0, cy + (ry + happy_y_lift) * 256.0, 0.0])
+            eye_l_rot.append([14.0 * p.tense])
+            eye_r_rot.append([-14.0 * p.tense])
 
-        sy_l = max(0.10, p.eye_sy * (1.0 - 0.90 * p.blink_l) * happy_sy)
-        sy_r = max(0.10, p.eye_sy * (1.0 - 0.90 * p.blink_r) * happy_sy)
-        eye_l_scl.append([p.eye_sx * fs_l * happy_sx * 100.0, sy_l * 100.0, 100.0])
-        eye_r_scl.append([p.eye_sx * fs_r * happy_sx * 100.0, sy_r * 100.0, 100.0])
+            ear_mul = 0.85 if shape == "goat" else 1.0
+            yaw_ear = 3.0 if shape == "goat" else 4.0
+            ear_l_rot.append([-p.ear_l_deg * ear_mul + p.yaw * yaw_ear])
+            ear_r_rot.append([p.ear_r_deg * ear_mul + p.yaw * yaw_ear])
+            nose_pos.append([muz_dx * 1.15 * animal_px_scale, muz_dy * 1.15 * animal_px_scale, 0.0])
+            cheek_pos.append([muz_dx * 0.6 * animal_px_scale, muz_dy * 0.5 * animal_px_scale, 0.0])
+        else:
+            yaw_rad = p.yaw * 0.52
+            pitch_rad = p.pitch * 0.42
+            a_l = -eye_spread_rad + yaw_rad
+            a_r = eye_spread_rad + yaw_rad
+            fs_l = max(0.55, math.cos(a_l))
+            fs_r = max(0.55, math.cos(a_r))
 
-        rot_l = 12.0 * p.tense - 10.0 * p.happy
-        rot_r = -12.0 * p.tense + 10.0 * p.happy
-        eye_l_rot.append([rot_l])
-        eye_r_rot.append([rot_r])
+            eye_y = -0.02 + 0.34 * math.sin(pitch_rad)
+            ly = eye_y + 0.04 * (1.0 - math.cos(a_l)) * (1.0 if pitch_rad >= 0 else -1.0)
+            ry = eye_y + 0.04 * (1.0 - math.cos(a_r)) * (1.0 if pitch_rad >= 0 else -1.0)
 
-    body_path = _bezier_shape_path(shape, 0.0, 0.0, 194.0)
+            eye_l_pos.append([0.70 * math.sin(a_l) * 256.0, ly * 256.0, 0.0])
+            eye_r_pos.append([0.70 * math.sin(a_r) * 256.0, ry * 256.0, 0.0])
 
-    # Radial gradient stops: [offset, r, g, b, ...]
-    grad_stops = [
-        0.0, round(hi_rgb[0], 4), round(hi_rgb[1], 4), round(hi_rgb[2], 4),
-        0.52, round(base_rgb[0], 4), round(base_rgb[1], 4), round(base_rgb[2], 4),
-        1.0, round(deep_rgb[0], 4), round(deep_rgb[1], 4), round(deep_rgb[2], 4),
-    ]
+            sy_l = max(0.10, p.eye_sy * p.eye_l_sy * (1.0 - 0.90 * p.blink_l))
+            sy_r = max(0.10, p.eye_sy * p.eye_r_sy * (1.0 - 0.90 * p.blink_r))
+            eye_l_scl.append([p.eye_sx * fs_l * 100.0, sy_l * 100.0, 100.0])
+            eye_r_scl.append([p.eye_sx * fs_r * 100.0, sy_r * 100.0, 100.0])
 
-    eye_w = round(base_hw * 2.0 * 256.0, 2)
-    eye_h = round(base_hh * 2.0 * 256.0, 2)
-    eye_r = round(min(eye_w, eye_h) * 0.5, 2)
+            eye_l_rot.append([12.0 * p.tense])
+            eye_r_rot.append([-12.0 * p.tense])
 
-    def make_eye_layer(ind: int, name: str, pos_kf: list, scl_kf: list, rot_kf: list) -> dict[str, object]:
+    def make_eye_layer(ind: int, name: str, pos_vals: list[list[float]], scl_vals: list[list[float]], rot_vals: list[list[float]]) -> dict[str, object]:
+        eye_shapes: list[dict[str, object]] = [
+            {
+                "ty": "gr",
+                "nm": "Capsule",
+                "it": [
+                    {
+                        "ty": "rc",
+                        "d": 1,
+                        "s": {"a": 0, "k": [eye_w, eye_h]},
+                        "p": {"a": 0, "k": [0, 0]},
+                        "r": {"a": 0, "k": eye_r},
+                        "nm": "Rect",
+                    },
+                    {
+                        "ty": "fl",
+                        "c": {"a": 0, "k": [round(eye_rgb[0], 4), round(eye_rgb[1], 4), round(eye_rgb[2], 4), 1]},
+                        "o": {"a": 0, "k": 100},
+                        "r": 1,
+                        "nm": "Fill",
+                    },
+                    {
+                        "ty": "tr",
+                        "p": {"a": 0, "k": [0, 0]},
+                        "a": {"a": 0, "k": [0, 0]},
+                        "s": {"a": 0, "k": [100, 100]},
+                        "r": {"a": 0, "k": 0},
+                        "o": _lottie_prop(times, cap_op, loop=loop, is_scalar=True, tol=0.5) if has_happy else {"a": 0, "k": 100},
+                    },
+                ],
+            }
+        ]
+        if has_happy:
+            arch_span = round(eye_w * 0.82, 2)
+            arch_lift = round(eye_h * 0.28, 2)
+            arch_stroke = round(max(10.0, eye_w * 0.36), 2)
+            arch_path = {
+                "c": False,
+                "v": [[-arch_span, arch_lift * 0.5], [0.0, -arch_lift], [arch_span, arch_lift * 0.5]],
+                "i": [[0.0, 0.0], [-arch_span * 0.45, 0.0], [0.0, 0.0]],
+                "o": [[0.0, 0.0], [arch_span * 0.45, 0.0], [0.0, 0.0]],
+            }
+            eye_shapes.append({
+                "ty": "gr",
+                "nm": "HappyArch",
+                "it": [
+                    {"ty": "sh", "d": 1, "ks": {"a": 0, "k": arch_path}, "nm": "Arch"},
+                    {
+                        "ty": "st",
+                        "c": {"a": 0, "k": [round(eye_rgb[0], 4), round(eye_rgb[1], 4), round(eye_rgb[2], 4), 1]},
+                        "o": {"a": 0, "k": 100},
+                        "w": {"a": 0, "k": arch_stroke},
+                        "lc": 2,
+                        "lj": 2,
+                        "nm": "Stroke",
+                    },
+                    {
+                        "ty": "tr",
+                        "p": {"a": 0, "k": [0, 0]},
+                        "a": {"a": 0, "k": [0, 0]},
+                        "s": {"a": 0, "k": [100, 100]},
+                        "r": {"a": 0, "k": 0},
+                        "o": _lottie_prop(times, happy_op, loop=loop, is_scalar=True, tol=0.5),
+                    },
+                ],
+            })
+
+        # Split eye sx (layer) and sy (nested group) so ThorVG doesn't apply sx's easing curve to sy blinks
+        sy_group: dict[str, object] = {
+            "ty": "gr",
+            "nm": "EyeScaleY",
+            "it": [
+                *eye_shapes,
+                {
+                    "ty": "tr",
+                    "p": {"a": 0, "k": [0, 0]},
+                    "a": {"a": 0, "k": [0, 0]},
+                    "s": _lottie_scale_1d(times, [v[1] for v in scl_vals], axis=1, dims=2, loop=loop, tol=0.3),
+                    "r": {"a": 0, "k": 0},
+                    "o": {"a": 0, "k": 100},
+                },
+            ],
+        }
+
         return {
             "ddd": 0,
             "ind": ind,
@@ -989,31 +1536,63 @@ def build_lottie_state_json(state: str, shape: str, palette: Palette, eye_style:
             "sr": 1,
             "ks": {
                 "o": {"a": 0, "k": 100},
-                "r": {"a": 1, "k": _lottie_keyframes(times, rot_kf)},
-                "p": {"a": 1, "k": _lottie_keyframes(times, pos_kf)},
+                "r": _lottie_prop(times, rot_vals, loop=loop, is_scalar=True, tol=0.15),
+                "p": _lottie_prop(times, pos_vals, loop=loop, is_spatial=True, tol=0.25),
                 "a": {"a": 0, "k": [0, 0, 0]},
-                "s": {"a": 1, "k": _lottie_keyframes(times, scl_kf)},
+                "s": _lottie_scale_1d(times, [v[0] for v in scl_vals], axis=0, dims=3, loop=loop, tol=0.3),
             },
             "ao": 0,
-            "shapes": [
+            "shapes": [sy_group],
+            "ip": 0,
+            "op": total_frames,
+            "st": 0,
+            "bm": 0,
+        }
+
+    # Build Body layer (head silhouette for animals, geometric body for orb/squircle/pill/drop/hex/cloud)
+    if is_animal:
+        head_spec = {
+            "wolf": _WOLF_HEAD_SPEC,
+            "fox": _FOX_HEAD_SPEC,
+            "rabbit": _RABBIT_HEAD_SPEC,
+            "goat": _GOAT_HEAD_SPEC,
+        }[shape]
+        body_path = _rounded_poly_to_lottie_path(head_spec[0], head_spec[1], animal_px_scale)
+        body_shapes = [_make_static_fill_group("HeadGroup", body_path, base_rgb)]
+    else:
+        body_path = _bezier_shape_path(shape, 0.0, 0.0, 194.0)
+        if style == "flat":
+            body_shapes = [_make_static_fill_group("BodyGroup", body_path, base_rgb)]
+        else:
+            grad_stops = [
+                0.0, round(hi_rgb[0], 4), round(hi_rgb[1], 4), round(hi_rgb[2], 4),
+                0.52, round(base_rgb[0], 4), round(base_rgb[1], 4), round(base_rgb[2], 4),
+                1.0, round(deep_rgb[0], 4), round(deep_rgb[1], 4), round(deep_rgb[2], 4),
+            ]
+            body_shapes = [
                 {
                     "ty": "gr",
-                    "nm": "Capsule",
+                    "nm": "BodyGroup",
                     "it": [
+                        {"ty": "sh", "d": 1, "ks": {"a": 0, "k": body_path}, "nm": "Contour"},
                         {
-                            "ty": "rc",
-                            "d": 1,
-                            "s": {"a": 0, "k": [eye_w, eye_h]},
-                            "p": {"a": 0, "k": [0, 0]},
-                            "r": {"a": 0, "k": eye_r},
-                            "nm": "Rect",
-                        },
-                        {
-                            "ty": "fl",
-                            "c": {"a": 0, "k": [round(eye_rgb[0], 4), round(eye_rgb[1], 4), round(eye_rgb[2], 4), 1]},
+                            "ty": "gf",
+                            "t": 2,
+                            "s": {"a": 0, "k": [-68, -82]},
+                            "e": {"a": 0, "k": [168, 174]},
+                            "g": {"p": 3, "k": {"a": 0, "k": grad_stops}},
                             "o": {"a": 0, "k": 100},
                             "r": 1,
-                            "nm": "Fill",
+                            "nm": "StudioGradient",
+                        },
+                        {
+                            "ty": "st",
+                            "c": {"a": 0, "k": [round(rim_rgb[0], 4), round(rim_rgb[1], 4), round(rim_rgb[2], 4), 1]},
+                            "o": {"a": 0, "k": 38},
+                            "w": {"a": 0, "k": 4},
+                            "lc": 2,
+                            "lj": 2,
+                            "nm": "RimLight",
                         },
                         {
                             "ty": "tr",
@@ -1025,64 +1604,7 @@ def build_lottie_state_json(state: str, shape: str, palette: Palette, eye_style:
                         },
                     ],
                 }
-            ],
-            "ip": 0,
-            "op": total_frames,
-            "st": 0,
-            "bm": 0,
-        }
-
-    body_fill_items: list[dict[str, object]]
-    if style == "flat":
-        body_fill_items = [
-            {"ty": "sh", "d": 1, "ks": {"a": 0, "k": body_path}, "nm": "Contour"},
-            {
-                "ty": "fl",
-                "c": {"a": 0, "k": [round(base_rgb[0], 4), round(base_rgb[1], 4), round(base_rgb[2], 4), 1]},
-                "o": {"a": 0, "k": 100},
-                "r": 1,
-                "nm": "SolidFill",
-            },
-            {
-                "ty": "tr",
-                "p": {"a": 0, "k": [0, 0]},
-                "a": {"a": 0, "k": [0, 0]},
-                "s": {"a": 0, "k": [100, 100]},
-                "r": {"a": 0, "k": 0},
-                "o": {"a": 0, "k": 100},
-            },
-        ]
-    else:
-        body_fill_items = [
-            {"ty": "sh", "d": 1, "ks": {"a": 0, "k": body_path}, "nm": "Contour"},
-            {
-                "ty": "gf",
-                "t": 2,
-                "s": {"a": 0, "k": [-68, -82]},
-                "e": {"a": 0, "k": [168, 174]},
-                "g": {"p": 3, "k": {"a": 0, "k": grad_stops}},
-                "o": {"a": 0, "k": 100},
-                "r": 1,
-                "nm": "StudioGradient",
-            },
-            {
-                "ty": "st",
-                "c": {"a": 0, "k": [round(rim_rgb[0], 4), round(rim_rgb[1], 4), round(rim_rgb[2], 4), 1]},
-                "o": {"a": 0, "k": 38},
-                "w": {"a": 0, "k": 4},
-                "lc": 2,
-                "lj": 2,
-                "nm": "RimLight",
-            },
-            {
-                "ty": "tr",
-                "p": {"a": 0, "k": [0, 0]},
-                "a": {"a": 0, "k": [0, 0]},
-                "s": {"a": 0, "k": [100, 100]},
-                "r": {"a": 0, "k": 0},
-                "o": {"a": 0, "k": 100},
-            },
-        ]
+            ]
 
     body_layer = {
         "ddd": 0,
@@ -1092,28 +1614,161 @@ def build_lottie_state_json(state: str, shape: str, palette: Palette, eye_style:
         "sr": 1,
         "ks": {
             "o": {"a": 0, "k": 100},
-            "r": {"a": 1, "k": _lottie_keyframes(times, body_rot)},
-            "p": {"a": 1, "k": _lottie_keyframes(times, body_pos)},
+            "r": _lottie_prop(times, body_rot, loop=loop, is_scalar=True, tol=0.12),
+            "p": _lottie_prop(times, body_pos, loop=loop, is_spatial=True, tol=0.25),
             "a": {"a": 0, "k": [0, 0, 0]},
-            "s": {"a": 1, "k": _lottie_keyframes(times, body_scl)},
+            "s": _lottie_prop(times, body_scl, loop=loop, tol=0.2),
         },
         "ao": 0,
-        "shapes": [
-            {
-                "ty": "gr",
-                "nm": "BodyGroup",
-                "it": body_fill_items,
-            }
-        ],
+        "shapes": body_shapes,
         "ip": 0,
         "op": total_frames,
         "st": 0,
         "bm": 0,
     }
 
-    # Note: child layers in Lottie use parent's local coordinate system (origin = body center 0,0)
-    eye_l_local = [[p[0] - cx, p[1] - cy, 0.0] for p in eye_l_pos]
-    eye_r_local = [[p[0] - cx, p[1] - cy, 0.0] for p in eye_r_pos]
+    layers: list[dict[str, object]] = [
+        make_eye_layer(2, "EyeLeft", eye_l_pos, eye_l_scl, eye_l_rot),
+        make_eye_layer(3, "EyeRight", eye_r_pos, eye_r_scl, eye_r_rot),
+    ]
+    next_ind = 4
+
+    if is_animal:
+        nose_spec = {
+            "wolf": _WOLF_NOSE_SPEC,
+            "fox": _FOX_NOSE_SPEC,
+            "rabbit": _RABBIT_NOSE_SPEC,
+            "goat": _GOAT_NOSE_SPEC,
+        }[shape]
+        nose_path = _rounded_poly_to_lottie_path(nose_spec[0], nose_spec[1], animal_px_scale)
+        layers.append({
+            "ddd": 0,
+            "ind": next_ind,
+            "ty": 4,
+            "nm": "Nose",
+            "parent": 1,
+            "sr": 1,
+            "ks": {
+                "o": {"a": 0, "k": 100},
+                "r": {"a": 0, "k": 0},
+                "p": _lottie_prop(times, nose_pos, loop=loop, is_spatial=True, tol=0.2),
+                "a": {"a": 0, "k": [0, 0, 0]},
+                "s": {"a": 0, "k": [100, 100, 100]},
+            },
+            "ao": 0,
+            "shapes": [_make_static_fill_group("NoseGroup", nose_path, black_rgb)],
+            "ip": 0,
+            "op": total_frames,
+            "st": 0,
+            "bm": 0,
+        })
+        next_ind += 1
+
+        if shape == "fox":
+            layers.append({
+                "ddd": 0,
+                "ind": next_ind,
+                "ty": 4,
+                "nm": "Cheeks",
+                "parent": 1,
+                "sr": 1,
+                "ks": {
+                    "o": {"a": 0, "k": 100},
+                    "r": {"a": 0, "k": 0},
+                    "p": _lottie_prop(times, cheek_pos, loop=loop, is_spatial=True, tol=0.2),
+                    "a": {"a": 0, "k": [0, 0, 0]},
+                    "s": {"a": 0, "k": [100, 100, 100]},
+                },
+                "ao": 0,
+                "shapes": [
+                    _make_static_fill_group("CheekL", _rounded_poly_to_lottie_path(*_FOX_CHEEK_L_SPEC, animal_px_scale), white_rgb),
+                    _make_static_fill_group("CheekR", _rounded_poly_to_lottie_path(*_FOX_CHEEK_R_SPEC, animal_px_scale), white_rgb),
+                    _make_static_fill_group("Chin", _rounded_poly_to_lottie_path(*_FOX_CHIN_SPEC, animal_px_scale), white_rgb),
+                ],
+                "ip": 0,
+                "op": total_frames,
+                "st": 0,
+                "bm": 0,
+            })
+            next_ind += 1
+
+        layers.append(body_layer)
+
+        if shape == "goat":
+            # Beard and arched horns sit directly behind the head silhouette
+            beard_path = _rounded_poly_to_lottie_path(*_GOAT_BEARD_SPEC, animal_px_scale)
+            horn_groups = [
+                _make_static_fill_group(
+                    "HornLeft" if sign < 0 else "HornRight",
+                    _rounded_poly_to_lottie_path(hspec[0], hspec[1], animal_px_scale),
+                    horn_rgb,
+                )
+                for sign, hspec in _GOAT_HORNS_SPEC
+            ]
+            layers.append({
+                "ddd": 0,
+                "ind": next_ind,
+                "ty": 4,
+                "nm": "HornsAndBeard",
+                "parent": 1,
+                "sr": 1,
+                "ks": {
+                    "o": {"a": 0, "k": 100},
+                    "r": {"a": 0, "k": 0},
+                    "p": {"a": 0, "k": [0, 0, 0]},
+                    "a": {"a": 0, "k": [0, 0, 0]},
+                    "s": {"a": 0, "k": [100, 100, 100]},
+                },
+                "ao": 0,
+                "shapes": [_make_static_fill_group("Beard", beard_path, horn_rgb), *horn_groups],
+                "ip": 0,
+                "op": total_frames,
+                "st": 0,
+                "bm": 0,
+            })
+            next_ind += 1
+
+        # Independent pivoting ears behind the head
+        ears_spec = {
+            "wolf": _WOLF_EARS_SPEC,
+            "fox": _FOX_EARS_SPEC,
+            "rabbit": _RABBIT_EARS_SPEC,
+            "goat": _GOAT_EARS_SPEC,
+        }[shape]
+        inner_ear_rgb = white_rgb if shape == "fox" else black_rgb
+        for sign, outer_spec, inner_spec, piv in ears_spec:
+            ear_name = "EarLeft" if sign < 0 else "EarRight"
+            rot_vals = ear_l_rot if sign < 0 else ear_r_rot
+            outer_path = _rounded_poly_to_lottie_path(outer_spec[0], outer_spec[1], animal_px_scale, offset=piv)
+            inner_path = _rounded_poly_to_lottie_path(inner_spec[0], inner_spec[1], animal_px_scale, offset=piv)
+            # In Lottie shapes list, index 0 renders on top of index 1
+            layers.append({
+                "ddd": 0,
+                "ind": next_ind,
+                "ty": 4,
+                "nm": ear_name,
+                "parent": 1,
+                "sr": 1,
+                "ks": {
+                    "o": {"a": 0, "k": 100},
+                    "r": _lottie_prop(times, rot_vals, loop=loop, is_scalar=True, tol=0.15),
+                    "p": {"a": 0, "k": [round(piv[0] * animal_px_scale, 2), round(piv[1] * animal_px_scale, 2), 0]},
+                    "a": {"a": 0, "k": [0, 0, 0]},
+                    "s": {"a": 0, "k": [100, 100, 100]},
+                },
+                "ao": 0,
+                "shapes": [
+                    _make_static_fill_group("InnerEar", inner_path, inner_ear_rgb),
+                    _make_static_fill_group("OuterEar", outer_path, base_rgb),
+                ],
+                "ip": 0,
+                "op": total_frames,
+                "st": 0,
+                "bm": 0,
+            })
+            next_ind += 1
+    else:
+        layers.append(body_layer)
 
     return {
         "v": "5.7.4",
@@ -1125,11 +1780,7 @@ def build_lottie_state_json(state: str, shape: str, palette: Palette, eye_style:
         "nm": f"bot-avatar-{state}",
         "ddd": 0,
         "assets": [],
-        "layers": [
-            make_eye_layer(2, "EyeLeft", eye_l_local, eye_l_scl, eye_l_rot),
-            make_eye_layer(3, "EyeRight", eye_r_local, eye_r_scl, eye_r_rot),
-            body_layer,
-        ],
+        "layers": layers,
     }
 
 
@@ -1285,7 +1936,7 @@ def main() -> int:
     parser.add_argument("--shape", choices=SHAPES, default="orb", help="Companion silhouette shape")
     parser.add_argument("--eyes", choices=EYE_STYLES, default="capsule", help="Capsule eye proportions")
     parser.add_argument("--style", choices=["flat", "shaded"], default="flat", help="Surface finish: flat solid (default) or 2.5D/3D shaded")
-    parser.add_argument("--mode", choices=["webp", "lottie", "static"], default="webp", help="Output mode")
+    parser.add_argument("--mode", choices=["lottie", "webp", "static"], default="lottie", help="Output mode (default: 60 fps vector lottie)")
     parser.add_argument("--presentation", choices=["floating", "circle"], default="floating")
     parser.add_argument("--size", type=int, default=160, help="Animated WebP pixel size (default 160, max 512)")
     parser.add_argument("--frames", type=int, default=24, help="WebP frames per state (default 24, max 32)")
@@ -1301,8 +1952,6 @@ def main() -> int:
         parser.error("--size must be between 32 and 512")
     if args.frames < 4 or args.frames > 32:
         parser.error("--frames must be between 4 and 32")
-    if args.mode == "lottie" and args.shape in ("wolf", "fox", "rabbit", "goat"):
-        parser.error(f"--mode lottie is not supported for animal shape '{args.shape}'; use --mode webp or --mode static")
     if args.mode == "webp":
         # Digues rejects WebP avatars exceeding 16 MiB total decoded RGBA RAM (including 180px poster).
         decoded_bytes = len(STATES) * args.frames * args.size * args.size * 4 + 180 * 180 * 4
@@ -1344,8 +1993,9 @@ def main() -> int:
         if args.mode == "webp":
             for st_name, loop, fps in STATES:
                 frames: list[Image.Image] = []
-                # Always include both t=0 and t=1 so first and last frames are exact neutral poses.
-                denom = max(args.frames - 1, 1)
+                # Looping states use t = idx / frames so frame N-1 leads smoothly into frame 0 with no duplicate neutral pause.
+                # One-shot states use t = idx / (frames - 1) so the final resting frame lands on exact neutral.
+                denom = args.frames if loop else max(args.frames - 1, 1)
                 for idx in range(args.frames):
                     t = idx / denom
                     pose = evaluate_pose(st_name, t)
@@ -1357,7 +2007,7 @@ def main() -> int:
 
         elif args.mode == "lottie":
             for st_name, loop, _fps in STATES:
-                lottie_obj = build_lottie_state_json(st_name, args.shape, palette, args.eyes, style=args.style)
+                lottie_obj = build_lottie_state_json(st_name, args.shape, palette, args.eyes, style=args.style, loop=loop)
                 raw = json.dumps(lottie_obj, separators=(",", ":")).encode("utf-8")
                 out_tgs = tmp / f"{st_name}.tgs"
                 out_tgs.write_bytes(gzip.compress(raw, compresslevel=9))

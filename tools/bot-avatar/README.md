@@ -2,10 +2,15 @@
 
 Two workflows for transparent animated `.avatar.xdc` packs (`webxdc-native` `bot-avatar` v1):
 
-1. **Procedural minimalist companions (`generate-bot-avatar.py`)** — deterministic geometric 2.5D/3D bodies + 3D-projected capsule eyes in 3 modes (`--mode webp`, `--mode lottie` `.tgs` 60 fps, `--mode static` 512px PNGs). Zero GPU/API cost, zero matting artifacts:
+1. **Procedural minimalist companions (`generate-bot-avatar.py`)** — deterministic flat-geometric vector companions (including animal rigs: `wolf`, `fox`, `rabbit`, `goat`, plus `orb`, `squircle`, `pill`, `drop`, `hex`, `cloud`) in 3 modes:
+   - `--mode lottie` (**default**): 60 fps vector Lottie `.tgs` pack (`~45-70 KB` total, ThorVG-native, zero RAM bloat, crisp at any Retina scale)
+   - `--mode webp`: animated WebP fallback (15–25 fps, for raster/illustrated art)
+   - `--mode static`: 512px `poster.png` + `flat.png`
+   - `--style flat` (**default**, pure flat solid colors) or `--style shaded` (2.5D/3D studio-lit gradient + rim light for non-animal shapes)
    ```sh
-   uv run tools/bot-avatar/generate-bot-avatar.py --preset grok-blue --shape orb --mode webp --rev 1 --out ./bot.avatar.xdc
-   uv run tools/bot-avatar/generate-bot-avatar.py --preset emerald --shape squircle --mode lottie --rev 1 --out ./bot-lottie.avatar.xdc
+   uv run tools/bot-avatar/generate-bot-avatar.py --shape wolf --color "#7C8492" --rev 1 --out ./wolf.avatar.xdc
+   uv run tools/bot-avatar/generate-bot-avatar.py --shape goat --color "#6B7B8C" --rev 1 --out ./goat.avatar.xdc
+   uv run tools/bot-avatar/generate-bot-avatar.py --preset emerald --shape squircle --rev 1 --out ./bot.avatar.xdc
    uv run tools/bot-avatar/generate-bot-avatar.py --preset violet --shape pill --mode static --out ./bot-static
    ```
 2. **Illustrated / video-model packs (`build-bot-avatar.py`)** — model-agnostic builder for video-generated characters.
